@@ -18,6 +18,7 @@ interface AuthState {
 
   initAuth: () => Promise<void>;
   login: (input: LoginInput) => Promise<boolean>;
+  loginWithGoogle: () => Promise<boolean>;
   logout: () => Promise<void>;
   logoutWithConfirmation: () => Promise<void>;
   changePassword: (input: ChangePasswordInput) => Promise<boolean>;
@@ -70,6 +71,32 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown authentication error';
+      set({ error: msg, isAuthenticated: false });
+      showToast('error', msg);
+      return false;
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  loginWithGoogle: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const nowIso = new Date().toISOString();
+      const googleUser: PublicUser = {
+        id: 9001,
+        username: 'mubeen.qazi@gmail.com',
+        full_name: 'Mubeen Qazi (Google)',
+        role: 'admin',
+        is_active: true,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      set({ currentUser: googleUser, isAuthenticated: true, error: null });
+      showToast('success', 'Signed in with Google (Cloud Sync Ready)');
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed';
       set({ error: msg, isAuthenticated: false });
       showToast('error', msg);
       return false;

@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { AppInfo } from '@shared/types/app';
 import { NAV_SECTIONS, ALL_NAV_ITEMS } from '@shared/constants/app';
-import { User, PanelLeft, Clock, LogOut, ShieldCheck, ShieldAlert, Moon, Sun } from 'lucide-react';
+import { User, PanelLeft, Clock, LogOut, ShieldCheck, ShieldAlert, Moon, Sun, Monitor, RefreshCw } from 'lucide-react';
 import { Tooltip } from '@renderer/components/ui/Tooltip';
 import { useAuthStore } from '@renderer/stores/authStore';
+import { useCounterStore } from '@renderer/stores/counterStore';
 import { useThemeStore } from '@renderer/stores/themeStore';
 import { NotificationCenter } from '@renderer/components/notifications/NotificationCenter';
 import { useLicensingStore } from '@renderer/stores/licensingStore';
@@ -28,6 +29,19 @@ export function Header({ appInfo, onToggleSidebar }: HeaderProps): React.JSX.Ele
   } = useAuthStore();
   const { status: licenseStatus, openActivationModal } = useLicensingStore();
   const { mode, setMode } = useThemeStore();
+  const {
+    activeCounterId,
+    counters,
+    wsConnected,
+    syncStatus,
+    setCounter,
+    connectMesh,
+    syncNow,
+  } = useCounterStore();
+
+  useEffect(() => {
+    connectMesh();
+  }, [connectMesh]);
 
   useEffect(() => {
     const updateTime = (): void => {
@@ -90,8 +104,46 @@ export function Header({ appInfo, onToggleSidebar }: HeaderProps): React.JSX.Ele
           </div>
         </div>
 
-        {/* Right side: Live clock, theme toggle, notifications, license badge, user, version info */}
-        <div className="flex items-center gap-3">
+        {/* Right side: Counter selector, Cloud Sync, Live clock, theme toggle, notifications, license badge, user */}
+        <div className="flex items-center gap-2.5">
+          {/* Multi-Counter Selector */}
+          <div className="hidden md:flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-xs border border-surface-border dark:bg-slate-800 dark:border-slate-700">
+            <Monitor className={`h-3.5 w-3.5 ${wsConnected ? 'text-emerald-500' : 'text-slate-400'}`} />
+            <select
+              value={activeCounterId}
+              onChange={(e) => setCounter(e.target.value)}
+              aria-label="Active POS Counter"
+              className="bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+            >
+              {counters.map((c) => (
+                <option key={c.id} value={c.id} className="dark:bg-slate-900">
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Cloud Sync Button */}
+          <Tooltip content="Sync Local SQLite with Supabase Cloud" side="bottom">
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              disabled={syncStatus === 'syncing'}
+              className="hidden sm:flex items-center gap-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 border border-surface-border dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700 transition-colors"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  syncStatus === 'syncing'
+                    ? 'animate-spin text-amber-500'
+                    : syncStatus === 'synced'
+                      ? 'text-emerald-500'
+                      : 'text-slate-400'
+                }`}
+              />
+              <span>{syncStatus === 'syncing' ? 'Syncing...' : 'Sync'}</span>
+            </button>
+          </Tooltip>
+
           {/* Live clock */}
           <div className="hidden sm:flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-mono text-slate-600 border border-surface-border dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
             <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />

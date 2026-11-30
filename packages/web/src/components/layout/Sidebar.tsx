@@ -154,6 +154,26 @@ export function Sidebar({ isCollapsed, onToggle }: SidebarProps): React.JSX.Elem
 
       {/* Footer / System Status */}
       <div className="border-t border-slate-800 p-3">
+        {/* Master Admin Panel Link */}
+        {currentUser && ['owner', 'admin', 'super_admin'].includes(currentUser.role) && (
+          <NavLink
+            to="/master-admin"
+            className={({ isActive }) =>
+              `w-full mb-2 flex items-center ${
+                isCollapsed ? 'justify-center p-2' : 'gap-2.5 px-3 py-2'
+              } rounded-xl border text-xs font-semibold transition-all ${
+                isActive
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                  : 'bg-slate-900 border-slate-800 hover:border-amber-500/40 text-slate-300 hover:text-amber-300'
+              }`
+            }
+            title="Zenthropic Master Admin Panel"
+          >
+            <Crown className="h-4 w-4 shrink-0 text-amber-400" />
+            {!isCollapsed && <span className="truncate">Master Admin Panel</span>}
+          </NavLink>
+        )}
+
         {/* Download Desktop App CTA */}
         <button
           type="button"
@@ -205,7 +225,7 @@ export function Sidebar({ isCollapsed, onToggle }: SidebarProps): React.JSX.Elem
         isOpen={showDownloadModal}
         onClose={() => setShowDownloadModal(false)}
         appName="MartPOS Enterprise Desktop"
-        version="v1.0.0"
+        version="v0.1.0"
       />
     </aside>
   );

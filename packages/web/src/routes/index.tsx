@@ -19,6 +19,7 @@ import {
   NotFoundPage,
 } from '@renderer/pages/ModulePages';
 import { ProtectedRoute } from '@renderer/components/shell/ProtectedRoute';
+import { MasterAdminPage } from '@/features/admin/MasterAdminPage';
 
 export function AppRoutes(): React.JSX.Element {
   return (
@@ -50,6 +51,7 @@ export function AppRoutes(): React.JSX.Element {
 
       {/* Notifications */}
       <Route path="/notifications" element={<ProtectedRoute moduleId="notifications"><NotificationsPage /></ProtectedRoute>} />
+      <Route path="/master-admin" element={<ProtectedRoute moduleId="settings"><MasterAdminPage /></ProtectedRoute>} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

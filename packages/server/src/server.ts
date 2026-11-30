@@ -15,6 +15,7 @@ import { cashRouter } from './routes/cash.routes.js';
 import { reportsRouter } from './routes/reports.routes.js';
 import { licensingRouter } from './routes/licensing.routes.js';
 import { masterAdminRouter } from './routes/masterAdmin.routes.js';
+import { syncRouter } from './routes/sync.routes.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -58,6 +59,7 @@ app.use('/api/v1/cash', cashRouter);
 app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/licensing', licensingRouter);
 app.use('/api/v1/master-admin', masterAdminRouter);
+app.use('/api/v1/sync', syncRouter);
 
 // Global Error Handler
 app.use(errorHandler);

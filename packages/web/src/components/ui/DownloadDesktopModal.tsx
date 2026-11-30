@@ -13,30 +13,23 @@ export function DownloadDesktopModal({
   isOpen,
   onClose,
   appName = 'MartPOS Enterprise Desktop',
-  version = 'v1.0.0',
+  version = 'v0.1.0',
 }: DownloadDesktopModalProps): React.JSX.Element | null {
   if (!isOpen) return null;
 
+  const releaseDownloadUrl =
+    'https://github.com/MubeenQazi6/Mart_POS_System/releases/download/v0.1.0/MARTPOS.Setup.0.1.0.exe';
+  const releasesPageUrl = 'https://github.com/MubeenQazi6/Mart_POS_System/releases';
+
   const handleDownload = (): void => {
-    // Generate an executable download link or download direct bundle
-    const filename = `${appName.replace(/\s+/g, '_')}_Setup_${version}.exe`;
-    const blob = new Blob(
-      [
-        `Zenthropic Technologies — ${appName} installer placeholder.\n` +
-          `Version: ${version}\n` +
-          `To build the binary package from source, run: npm run build:desktop or electron-builder.\n` +
-          `Repository: https://github.com/MubeenQazi6/Mart_POS_System`,
-      ],
-      { type: 'application/octet-stream' }
-    );
-    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
+    a.href = releaseDownloadUrl;
+    a.download = 'MARTPOS Setup 0.1.0.exe';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -98,7 +91,7 @@ export function DownloadDesktopModal({
             </div>
             <div className="flex items-center justify-between text-slate-300">
               <span>Package Format:</span>
-              <strong className="text-white">Standalone Installer (.exe)</strong>
+              <strong className="text-white">Standalone Installer (.exe · ~122 MB)</strong>
             </div>
             <div className="flex items-center justify-between text-slate-300">
               <span>Local Database:</span>
@@ -109,7 +102,14 @@ export function DownloadDesktopModal({
 
         {/* Footer */}
         <div className="p-6 border-t border-slate-800 bg-slate-950/50 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <span className="text-[11px] text-slate-400 font-mono">Free automatic cloud sync included</span>
+          <a
+            href={releasesPageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] text-amber-400 hover:underline font-mono"
+          >
+            View GitHub Releases ({version}) ↗
+          </a>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <Button variant="secondary" size="sm" onClick={onClose} className="flex-1 sm:flex-none">
               Cancel

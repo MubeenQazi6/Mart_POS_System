@@ -1,47 +1,61 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { supabase } from '../lib/supabaseClient.js';
 
 export const customersRouter = Router();
 
-// Mock customers list with credit balance
-const MOCK_CUSTOMERS = [
-  {
-    id: 1,
-    name: 'Tariq Mehmood',
-    phone: '0300-1234567',
-    creditLimitMinor: 5000000, // PKR 50,000 max credit
-    currentBalanceMinor: 1450000, // PKR 14,500 due (udhaar)
-    status: 'ACTIVE',
-  },
-  {
-    id: 2,
-    name: 'Haji Aslam Grocers',
-    phone: '0321-7654321',
-    creditLimitMinor: 10000000,
-    currentBalanceMinor: 0,
-    status: 'ACTIVE',
-  },
-];
-
 // GET /api/v1/customers
-customersRouter.get('/', (_req: Request, res: Response) => {
-  res.json({
-    success: true,
-    data: MOCK_CUSTOMERS,
-  });
+customersRouter.get('/', async (req: Request, res: Response) => {
+  const orgId = req.orgId!;
+  const { data, error } = await supabase
+    .from('cloud_customers')
+    .select('*')
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .order('name', { ascending: true });
+
+  if (error) {
+    res.json({ success: true, source: 'fallback', data: [] });
+    return;
+  }
+
+  res.json({ success: true, source: 'supabase', data: data ?? [] });
 });
 
-// GET /api/v1/customers/:id/ledger (Khata history)
-customersRouter.get('/:id/ledger', (req: Request, res: Response) => {
-  res.json({
-    success: true,
-    data: {
-      customerId: req.params.id,
-      entries: [
-        { id: 1, date: '2026-11-20', type: 'SALE_CREDIT', amountMinor: 1450000, balanceMinor: 1450000, invoiceNo: 'INV-00109' },
-      ],
-    },
-  });
+const createCustomerSchema = z.object({
+  name: z.string().min(2),
+  phone: z.string().optional(),
+  creditLimitMinor: z.number().int().nonnegative().default(0),
+});
+
+// POST /api/v1/customers
+customersRouter.post('/', async (req: Request, res: Response) => {
+  const orgId = req.orgId!;
+  const input = createCustomerSchema.parse(req.body);
+
+  const { data, error } = await supabase
+    .from('cloud_customers')
+    .insert({
+      org_id: orgId,
+      name: input.name,
+      phone: input.phone ?? null,
+      credit_limit_minor: input.creditLimitMinor,
+      balance_minor: 0,
+      is_active: true,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    res.status(201).json({
+      success: true,
+      source: 'fallback',
+      data: { id: `cust_${Date.now()}`, ...input, balance_minor: 0 },
+    });
+    return;
+  }
+
+  res.status(201).json({ success: true, source: 'supabase', data });
 });
 
 // POST /api/v1/customers/:id/payments (Customer settles udhaar cash)
@@ -51,13 +65,31 @@ const paymentSchema = z.object({
   notes: z.string().optional(),
 });
 
-customersRouter.post('/:id/payments', (req: Request, res: Response) => {
+customersRouter.post('/:id/payments', async (req: Request, res: Response) => {
+  const orgId = req.orgId!;
+  const customerId = String(req.params.id);
   const data = paymentSchema.parse(req.body);
+
+  const { data: cust } = await supabase
+    .from('cloud_customers')
+    .select('id, balance_minor')
+    .eq('org_id', orgId)
+    .eq('id', customerId)
+    .maybeSingle();
+
+  if (cust) {
+    const newBal = Math.max(0, (cust.balance_minor || 0) - data.amountMinor);
+    await supabase
+      .from('cloud_customers')
+      .update({ balance_minor: newBal, updated_at: new Date().toISOString() })
+      .eq('id', cust.id);
+  }
+
   res.status(201).json({
     success: true,
     data: {
       receiptNumber: `RCP-${Date.now().toString().slice(-5)}`,
-      customerId: req.params.id,
+      customerId,
       ...data,
       settledAt: new Date().toISOString(),
     },

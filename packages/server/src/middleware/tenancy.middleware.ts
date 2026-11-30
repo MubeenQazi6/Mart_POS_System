@@ -22,8 +22,13 @@ export function tenancyMiddleware(req: Request, res: Response, next: NextFunctio
   const orgId = (req.headers['x-org-id'] as string) || (req.headers['x-tenant-id'] as string);
   const counterId = (req.headers['x-counter-id'] as string) || 'counter-1';
 
-  // For public endpoints (health check, initial auth, webhooks), allow through
-  if (req.path.startsWith('/api/v1/auth') || req.path === '/health' || req.path === '/') {
+  // For public/admin endpoints (health check, auth, master-admin), allow through without org header
+  if (
+    req.path.startsWith('/api/v1/auth') ||
+    req.path.startsWith('/api/v1/master-admin') ||
+    req.path === '/health' ||
+    req.path === '/'
+  ) {
     if (orgId) req.orgId = orgId;
     req.counterId = counterId;
     next();
