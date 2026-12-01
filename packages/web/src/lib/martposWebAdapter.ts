@@ -1535,13 +1535,13 @@ export function initMartposWebAdapter(): MartposApi {
         if (!found) return fail('User not found in this organization');
         return ok(found.allowed_modules ?? []);
       },
-      updatePermissions: async (input) => {
+      updatePermissions: async (userId: number, allowed_modules: string[]) => {
         const users = getStored<PublicUser[]>('users', []);
-        const idx = users.findIndex((u) => u.id === input.userId);
+        const idx = users.findIndex((u) => u.id === userId);
         if (idx === -1) return fail('User not found in this organization');
         const updatedUser: PublicUser = {
           ...users[idx]!,
-          allowed_modules: input.allowed_modules,
+          allowed_modules,
           updated_at: new Date().toISOString(),
         };
         users[idx] = updatedUser;
@@ -1559,7 +1559,7 @@ export function initMartposWebAdapter(): MartposApi {
               s.orgId === curOrgId &&
               String(s.username).toLowerCase() === updatedUser.username.toLowerCase()
             ) {
-              s.allowed_modules = input.allowed_modules;
+              s.allowed_modules = allowed_modules;
             }
           }
           localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
