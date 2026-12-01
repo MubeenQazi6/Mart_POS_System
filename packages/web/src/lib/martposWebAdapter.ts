@@ -1467,24 +1467,46 @@ export function initMartposWebAdapter(): MartposApi {
           });
           localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
 
-          // Best-effort sync to Supabase org_staff & audit_logs
+          // Best-effort sync to Supabase org_staff & audit_logs (resolve real UUID if orgId is fallback)
           const sb = getSupabase();
-          if (sb && curUser.orgId) {
-            void Promise.all([
-              sb.from('org_staff').upsert(
-                { org_id: curUser.orgId, username: cleanUsername, full_name: newUser.full_name, role: newUser.role, is_active: true },
-                { onConflict: 'org_id,username' },
-              ),
-              sb.from('audit_logs').insert({
-                org_id: curUser.orgId,
-                org_name: curUser.storeName || 'Organization',
-                actor: cleanUsername,
-                actor_role: newUser.role,
-                action: 'STAFF_USER_CREATED',
-                details: `Created ${newUser.full_name} (${newUser.role})`,
-                client_type: 'web',
-              }),
-            ]);
+          if (sb) {
+            void (async () => {
+              const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+              let resolvedOrgId = curUser.orgId && uuidRegex.test(curUser.orgId) ? curUser.orgId : '';
+              if (!resolvedOrgId && curUser.storeName) {
+                const { data: orgRow } = await sb
+                  .from('organizations')
+                  .select('id')
+                  .ilike('name', curUser.storeName)
+                  .limit(1)
+                  .maybeSingle();
+                if (orgRow?.id) {
+                  resolvedOrgId = String(orgRow.id);
+                  try {
+                    const updatedCur = { ...curUser, orgId: resolvedOrgId };
+                    localStorage.setItem('martpos_user', JSON.stringify(updatedCur));
+                  } catch {
+                    // ignore
+                  }
+                }
+              }
+              if (!resolvedOrgId) return;
+              await Promise.all([
+                sb.from('org_staff').upsert(
+                  { org_id: resolvedOrgId, username: cleanUsername, full_name: newUser.full_name, role: newUser.role, is_active: true },
+                  { onConflict: 'org_id,username' },
+                ),
+                sb.from('audit_logs').insert({
+                  org_id: resolvedOrgId,
+                  org_name: curUser.storeName || 'Organization',
+                  actor: cleanUsername,
+                  actor_role: newUser.role,
+                  action: 'STAFF_USER_CREATED',
+                  details: `Created ${newUser.full_name} (${newUser.role})`,
+                  client_type: 'web',
+                }),
+              ]);
+            })();
           }
         } catch {
           // ignore

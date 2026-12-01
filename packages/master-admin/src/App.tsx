@@ -195,6 +195,7 @@ export function App(): React.JSX.Element {
 
   const [staffRoleFilter, setStaffRoleFilter] = useState<string>('all');
   const [staffOrgFilter, setStaffOrgFilter] = useState<string>('all');
+  const [staffSearch, setStaffSearch] = useState<string>('');
 
   const [auditOrgFilter, setAuditOrgFilter] = useState<string>('all');
   const [auditActionFilter, setAuditActionFilter] = useState<string>('all');
@@ -627,15 +628,22 @@ export function App(): React.JSX.Element {
     [marts, search, productFilter, planFilter, statusFilter, counterFilter],
   );
 
-  const filteredStaff = useMemo(
-    () =>
-      allStaff.filter((s) => {
-        const matchRole = staffRoleFilter === 'all' || s.role === staffRoleFilter;
-        const matchOrg = staffOrgFilter === 'all' || s.org_id === staffOrgFilter;
-        return matchRole && matchOrg;
-      }),
-    [allStaff, staffRoleFilter, staffOrgFilter],
-  );
+  const hasStaffFilter =
+    staffOrgFilter !== 'all' || staffRoleFilter !== 'all' || staffSearch.trim().length > 0;
+
+  const filteredStaff = useMemo(() => {
+    if (!hasStaffFilter) return [];
+    const q = staffSearch.trim().toLowerCase();
+    return allStaff.filter((s) => {
+      const matchRole = staffRoleFilter === 'all' || s.role === staffRoleFilter;
+      const matchOrg = staffOrgFilter === 'all' || s.org_id === staffOrgFilter;
+      const matchQ =
+        !q ||
+        s.full_name.toLowerCase().includes(q) ||
+        s.username.toLowerCase().includes(q);
+      return matchRole && matchOrg && matchQ;
+    });
+  }, [allStaff, hasStaffFilter, staffRoleFilter, staffOrgFilter, staffSearch]);
 
   const filteredAudits = useMemo(
     () =>
@@ -1154,26 +1162,58 @@ export function App(): React.JSX.Element {
           {activeSub === 'usr_directory' && (
             <div className="space-y-4">
               <div className={`${cardCls} p-3.5 flex flex-wrap gap-2.5 items-center`}>
+                <input
+                  value={staffSearch}
+                  onChange={(e) => setStaffSearch(e.target.value)}
+                  placeholder="Search staff name or username..."
+                  className={`flex-1 min-w-[200px] px-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
+                />
                 <select value={staffOrgFilter} onChange={(e) => setStaffOrgFilter(e.target.value)} className={`px-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
-                  <option value="all">All Organizations</option>
+                  <option value="all">Select Organization...</option>
                   {marts.map((m) => <option key={m.orgId} value={m.orgId}>{m.name}</option>)}
                 </select>
                 <select value={staffRoleFilter} onChange={(e) => setStaffRoleFilter(e.target.value)} className={`px-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
-                  <option value="all">All Roles</option>
+                  <option value="all">Select Role...</option>
                   <option value="admin">Admin</option>
                   <option value="store_manager">Manager</option>
                   <option value="cashier">Cashier</option>
                   <option value="finance">Finance</option>
                 </select>
+                {hasStaffFilter && (
+                  <button
+                    onClick={() => {
+                      setStaffOrgFilter('all');
+                      setStaffRoleFilter('all');
+                      setStaffSearch('');
+                    }}
+                    className={`px-3 py-2 text-xs font-semibold rounded-lg border ${isLight ? 'bg-slate-100 border-slate-300 hover:bg-slate-200' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}
+                  >
+                    Reset Filters
+                  </button>
+                )}
               </div>
               <div className={`${cardCls} overflow-hidden`}>
                 <table className="w-full text-left border-collapse text-xs">
                   <thead><tr className={`border-b ${isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800 bg-slate-950 text-slate-400'} uppercase text-[11px] font-bold`}><th className="py-3 px-4">Organization</th><th className="py-3 px-4">Full Name</th><th className="py-3 px-4">Username</th><th className="py-3 px-4">Role</th><th className="py-3 px-4">Status</th></tr></thead>
                   <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
-                    {filteredStaff.map((st) => {
-                      const org = marts.find((m) => m.orgId === st.org_id);
-                      return (<tr key={st.id}><td className="py-3 px-4 font-bold">{org?.name || st.org_id.slice(0, 10)}</td><td className="py-3 px-4">{st.full_name}</td><td className="py-3 px-4 font-mono">{st.username}</td><td className="py-3 px-4 uppercase font-bold text-amber-600">{st.role}</td><td className="py-3 px-4 font-bold text-emerald-600">{st.is_active ? 'ACTIVE' : 'DISABLED'}</td></tr>);
-                    })}
+                    {!hasStaffFilter ? (
+                      <tr>
+                        <td colSpan={5} className="py-10 px-4 text-center text-slate-500">
+                          Apply an Organization, Role, or Search filter above to view staff users.
+                        </td>
+                      </tr>
+                    ) : filteredStaff.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-10 px-4 text-center text-slate-500">
+                          No staff users match the selected filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredStaff.map((st) => {
+                        const org = marts.find((m) => m.orgId === st.org_id);
+                        return (<tr key={st.id}><td className="py-3 px-4 font-bold">{org?.name || st.org_id.slice(0, 10)}</td><td className="py-3 px-4">{st.full_name}</td><td className="py-3 px-4 font-mono">{st.username}</td><td className="py-3 px-4 uppercase font-bold text-amber-600">{st.role}</td><td className="py-3 px-4 font-bold text-emerald-600">{st.is_active ? 'ACTIVE' : 'DISABLED'}</td></tr>);
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
