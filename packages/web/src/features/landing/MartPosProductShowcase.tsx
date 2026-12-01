@@ -11,6 +11,8 @@ import {
   Database,
   Sparkles,
   Zap,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { DownloadDesktopModal } from '@/components/ui/DownloadDesktopModal';
@@ -21,9 +23,11 @@ interface MartPosProductShowcaseProps {
 
 export function MartPosProductShowcase({ onProceedToLogin }: MartPosProductShowcaseProps): React.JSX.Element {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const isLight = theme === 'light';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden">
+    <div className={`min-h-screen flex flex-col antialiased selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden transition-colors ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-slate-950 text-slate-100'}`}>
       {/* Background Glows */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 left-1/3 w-[600px] h-[600px] bg-amber-500/10 rounded-full blur-[130px]" />
@@ -31,7 +35,7 @@ export function MartPosProductShowcase({ onProceedToLogin }: MartPosProductShowc
       </div>
 
       {/* Navigation Header */}
-      <header className="border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md sticky top-0 z-40">
+      <header className={`border-b backdrop-blur-md sticky top-0 z-40 ${isLight ? 'border-slate-200 bg-white/85' : 'border-slate-800/80 bg-slate-950/70'}`}>
         <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/20">
@@ -39,22 +43,30 @@ export function MartPosProductShowcase({ onProceedToLogin }: MartPosProductShowc
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-black text-lg tracking-tight text-white uppercase">MartPOS</span>
-                <span className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                <span className={`font-black text-lg tracking-tight uppercase ${isLight ? 'text-slate-900' : 'text-white'}`}>MartPOS</span>
+                <span className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                   Enterprise
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">Powered by Zenthropic Technologies</p>
+              <p className={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Powered by Zenthropic Technologies</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setTheme(isLight ? 'dark' : 'light')}
+              className={`p-2 rounded-xl border text-xs font-semibold transition ${isLight ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100' : 'border-slate-800 bg-slate-900 text-slate-200 hover:bg-slate-800'}`}
+              title="Toggle Light/Dark Theme"
+            >
+              {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4 text-amber-400" />}
+            </button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowDownloadModal(true)}
-              leftIcon={<Download className="h-4 w-4 text-amber-400" />}
-              className="text-xs bg-slate-900 border-slate-800 hover:bg-slate-800 hidden sm:inline-flex"
+              leftIcon={<Download className="h-4 w-4 text-amber-500" />}
+              className={`text-xs hidden sm:inline-flex ${isLight ? 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100' : 'bg-slate-900 border-slate-800 hover:bg-slate-800'}`}
             >
               Download Desktop (.exe)
             </Button>

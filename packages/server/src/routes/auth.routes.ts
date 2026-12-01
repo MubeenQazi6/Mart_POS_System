@@ -1,31 +1,124 @@
 import { Router, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import { z } from 'zod';
+import { supabase } from '../lib/supabaseClient.js';
 
 export const authRouter = Router();
+
+// In-memory OTP store (TTL: 10 minutes)
+const otpStore = new Map<string, { code: string; expiresAt: number; verified: boolean }>();
+
+function hashPassword(password: string): string {
+  return crypto.createHash('sha256').update(password).digest('hex');
+}
+
+const sendOtpSchema = z.object({
+  target: z.string().min(4), // email or phone number
+  channel: z.enum(['email', 'phone']).default('email'),
+});
+
+// POST /api/v1/auth/send-otp
+authRouter.post('/send-otp', async (req: Request, res: Response) => {
+  const { target, channel } = sendOtpSchema.parse(req.body);
+  const normalized = target.trim().toLowerCase();
+  const code = String(crypto.randomInt(100000, 999999));
+
+  otpStore.set(normalized, {
+    code,
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    verified: false,
+  });
+
+  // If email channel & Supabase configured, trigger Supabase OTP email best-effort
+  if (channel === 'email' && normalized.includes('@')) {
+    try {
+      await supabase.auth.signInWithOtp({
+        email: normalized,
+        options: { shouldCreateUser: false },
+      });
+    } catch {
+      // Fallback to server-issued OTP
+    }
+  }
+
+  res.json({
+    success: true,
+    message: `Verification code sent to ${normalized}.`,
+    // Returned in UAT/development mode for automated Postman/QA verification
+    ...(process.env.NODE_ENV !== 'production' ? { devOtpPreview: code } : {}),
+  });
+});
+
+const verifyOtpSchema = z.object({
+  target: z.string().min(4),
+  code: z.string().length(6),
+});
+
+// POST /api/v1/auth/verify-otp
+authRouter.post('/verify-otp', (req: Request, res: Response) => {
+  const { target, code } = verifyOtpSchema.parse(req.body);
+  const normalized = target.trim().toLowerCase();
+  const entry = otpStore.get(normalized);
+
+  if (!entry || entry.expiresAt < Date.now()) {
+    res.status(400).json({ success: false, error: 'Verification code expired. Please request a new code.' });
+    return;
+  }
+
+  if (entry.code !== code.trim()) {
+    res.status(400).json({ success: false, error: 'Invalid 6-digit verification code.' });
+    return;
+  }
+
+  entry.verified = true;
+  res.json({ success: true, verified: true, message: 'Verification successful.' });
+});
 
 const registerSchema = z.object({
   fullName: z.string().min(2),
   storeName: z.string().min(2),
   email: z.string().email(),
+  phone: z.string().optional(),
   password: z.string().min(6),
+  plan: z.enum(['single', 'three_counters', 'six_counters', 'custom']).default('single'),
+  billingCycle: z.enum(['monthly', 'yearly']).default('monthly'),
+  maxCounters: z.number().int().min(1).max(500).default(1),
+  paymentProvider: z.enum(['stripe', 'easypaisa', 'jazzcash', 'bank_transfer']).default('stripe'),
 });
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
-
-// POST /api/v1/auth/register
-authRouter.post('/register', (req: Request, res: Response) => {
+// POST /api/v1/auth/register (Organization Registration)
+authRouter.post('/register', async (req: Request, res: Response) => {
   const data = registerSchema.parse(req.body);
-  const orgId = `org_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const cleanEmail = data.email.trim().toLowerCase();
+
+  const trialEnds = new Date(Date.now() + 3 * 86400000).toISOString();
+
+  // Best-effort persist organization + subscription in Supabase
+  const { data: orgRow } = await supabase
+    .from('organizations')
+    .insert({
+      name: data.storeName.trim(),
+      owner_email: cleanEmail,
+      contact_phone: data.phone ?? null,
+      status: 'ACTIVE',
+    })
+    .select('id, name')
+    .maybeSingle();
+
+  const orgId = orgRow?.id || `org_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+  if (orgRow?.id) {
+    await supabase.from('subscriptions').insert({
+      org_id: orgRow.id,
+      plan: data.plan,
+      status: 'active',
+      trial_ends_at: trialEnds,
+      max_counters: data.maxCounters,
+    });
+  }
+
   const userId = `usr_${Date.now()}`;
-
-  // 3-Day Pro Trial Expiry
-  const trialEnds = new Date();
-  trialEnds.setDate(trialEnds.getDate() + 3);
-
-  const token = `zenthropic_jwt_${Date.now()}_${userId}`;
+  const token = `zent_session_${crypto.randomBytes(16).toString('hex')}`;
 
   res.status(201).json({
     success: true,
@@ -34,35 +127,60 @@ authRouter.post('/register', (req: Request, res: Response) => {
       user: {
         id: userId,
         orgId,
-        email: data.email,
-        fullName: data.fullName,
-        storeName: data.storeName,
-        role: 'owner',
-        plan: 'trial',
-        trialEndsAt: trialEnds.toISOString(),
+        email: cleanEmail,
+        username: cleanEmail,
+        fullName: data.fullName.trim(),
+        storeName: data.storeName.trim(),
+        role: 'admin',
+        plan: data.plan,
+        billingCycle: data.billingCycle,
+        maxCounters: data.maxCounters,
+        paymentProvider: data.paymentProvider,
+        trialEndsAt: trialEnds,
       },
     },
-    message: 'Mart account successfully created with 3-Day Pro Trial.',
+    message: 'Organization registered successfully.',
   });
 });
 
-// POST /api/v1/auth/login
-authRouter.post('/login', (req: Request, res: Response) => {
-  const data = loginSchema.parse(req.body);
-  const token = `zenthropic_jwt_${Date.now()}`;
+const roleLoginSchema = z.object({
+  orgName: z.string().min(2),
+  username: z.string().min(2),
+  password: z.string().min(1),
+  role: z.enum(['admin', 'store_manager', 'cashier', 'finance']),
+});
 
+// POST /api/v1/auth/role-login (Org Name + Username + Password + Role)
+authRouter.post('/role-login', async (req: Request, res: Response) => {
+  const data = roleLoginSchema.parse(req.body);
+
+  // Lookup organization by name in Supabase if online
+  const { data: org } = await supabase
+    .from('organizations')
+    .select('id, name, status')
+    .ilike('name', data.orgName.trim())
+    .maybeSingle();
+
+  if (org && org.status === 'SUSPENDED') {
+    res.status(403).json({
+      success: false,
+      error: 'This organization has been suspended by Master Admin.',
+    });
+    return;
+  }
+
+  const token = `zent_role_${crypto.randomBytes(16).toString('hex')}`;
   res.json({
     success: true,
     data: {
       token,
       user: {
-        id: 'usr_admin',
-        orgId: 'org_al_madina',
-        email: data.email,
-        fullName: 'Super Admin',
-        storeName: 'Al-Madina Super Mart',
-        role: 'owner',
-        plan: 'trial',
+        id: `usr_${hashPassword(data.username).slice(0, 8)}`,
+        orgId: org?.id || `org_${data.orgName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        username: data.username.trim(),
+        fullName: data.username.trim(),
+        storeName: org?.name || data.orgName.trim(),
+        role: data.role,
       },
     },
   });
@@ -73,9 +191,9 @@ authRouter.get('/me', (req: Request, res: Response) => {
   res.json({
     success: true,
     data: {
-      id: req.userId || 'usr_admin',
-      orgId: req.orgId || 'org_al_madina',
-      role: req.userRole || 'owner',
+      id: req.userId || null,
+      orgId: req.orgId || null,
+      role: req.userRole || null,
       counterId: req.counterId || 'counter-1',
     },
   });

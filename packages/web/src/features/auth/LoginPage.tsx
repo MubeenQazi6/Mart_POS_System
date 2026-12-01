@@ -1,37 +1,105 @@
 import React, { useState } from 'react';
-import { useAuthStore } from '@/stores/authStore';
-import { Crown, Lock, User, ArrowRight, ShieldCheck, Sparkles, Store, Mail } from 'lucide-react';
+import { useAuthStore, type StaffRole } from '@/stores/authStore';
+import {
+  SUBSCRIPTION_PLANS,
+  PAYMENT_PROVIDERS,
+  formatPlanPrice,
+  type BillingCycle,
+  type PaymentProvider,
+  type PlanId,
+  type SupportedCurrency,
+} from '@shared/constants/plans';
+import {
+  Crown,
+  Lock,
+  User,
+  ArrowRight,
+  ShieldCheck,
+  Store,
+  Mail,
+  Phone,
+  Sun,
+  Moon,
+  CheckCircle2,
+  CreditCard,
+  KeyRound,
+} from 'lucide-react';
 
 interface LoginPageProps {
   onBack?: () => void;
 }
 
+const ROLE_OPTIONS: Array<{ id: StaffRole; label: string; desc: string }> = [
+  { id: 'admin', label: 'Admin', desc: 'Full control & staff setup' },
+  { id: 'store_manager', label: 'Manager', desc: 'Inventory, purchases & ops' },
+  { id: 'cashier', label: 'Cashier', desc: 'POS billing & returns' },
+  { id: 'finance', label: 'Finance', desc: 'Cash, expenses & reports' },
+];
+
 export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
+  const [regStep, setRegStep] = useState<'details' | 'plan' | 'otp'>('details');
 
-  // Sign In fields
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  // Sign In fields (Role-based, zero pre-filled demo data)
+  const [selectedRole, setSelectedRole] = useState<StaffRole>('admin');
+  const [orgName, setOrgName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
 
-  // Register fields
+  // Register Organization fields
   const [regFullName, setRegFullName] = useState('');
   const [regStoreName, setRegStoreName] = useState('');
   const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
+
+  // Plan & Payment
+  const [selectedPlan, setSelectedPlan] = useState<PlanId>('single');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [customCounters, setCustomCounters] = useState<number>(8);
+  const [currency, setCurrency] = useState<SupportedCurrency>('PKR');
+  const [paymentProvider, setPaymentProvider] = useState<PaymentProvider>('stripe');
+
+  // OTP Verification
+  const [otpChannel, setOtpChannel] = useState<'email' | 'phone'>('email');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpInfo, setOtpInfo] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const { login, register, loginWithGoogle } = useAuthStore();
+  const { loginWithRole, register, sendOtp, verifyOtp } = useAuthStore();
+
+  const isLight = theme === 'light';
+  const bgPage = isLight ? 'bg-slate-50 text-slate-900' : 'bg-slate-950 text-slate-100';
+  const bgCard = isLight
+    ? 'bg-white border-slate-200 shadow-xl shadow-slate-200/60'
+    : 'bg-slate-900 border-slate-800 shadow-2xl';
+  const inputCls = isLight
+    ? 'w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500'
+    : 'w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500';
+  const labelCls = `block text-xs font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`;
+
+  const activePlanObj = SUBSCRIPTION_PLANS.find((p) => p.id === selectedPlan)!;
+  const resolvedCounters =
+    selectedPlan === 'custom'
+      ? Math.max(8, customCounters)
+      : (activePlanObj.maxCounters ?? 1);
 
   const handleSignIn = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const res = await login(username, password);
+      const res = await loginWithRole({
+        orgName,
+        username,
+        password,
+        role: selectedRole,
+      });
       if (!res.success) {
-        setError(res.error ?? 'Invalid username or password.');
+        setError(res.error ?? 'Invalid credentials.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed');
@@ -40,373 +108,217 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent): Promise<void> => {
+  const handleSendOtpAndContinue = async (): Promise<void> => {
+    setError(null);
+    const target = otpChannel === 'email' ? regEmail : regPhone || regEmail;
+    if (!target.trim()) {
+      setError('Please enter your email or phone number for verification.');
+      return;
+    }
+    setLoading(true);
+    const res = await sendOtp(target, otpChannel);
+    setLoading(false);
+    if (!res.success) {
+      setError(res.error ?? 'Could not send verification code.');
+      return;
+    }
+    setOtpInfo(
+      res.previewCode
+        ? `Verification code sent to ${target}. (Test/UAT Code: ${res.previewCode})`
+        : `A 6-digit verification code has been sent to ${target}.`,
+    );
+    setRegStep('otp');
+  };
+
+  const handleCompleteRegistration = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setError(null);
     setLoading(true);
-    try {
-      const res = await register({
-        fullName: regFullName,
-        storeName: regStoreName,
-        username: regEmail,
-        password: regPassword,
-      });
-      if (!res.success) {
-        setError(res.error ?? 'Could not create account');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  const handleGoogleLogin = async (): Promise<void> => {
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await loginWithGoogle();
-      if (!res.success) {
-        setError(res.error ?? 'Google sign in failed');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign in failed');
-    } finally {
+    const target = otpChannel === 'email' ? regEmail : regPhone || regEmail;
+    const otpRes = await verifyOtp(target, otpCode);
+    if (!otpRes.success) {
       setLoading(false);
+      setError(otpRes.error ?? 'Invalid verification code.');
+      return;
     }
-  };
 
-  const handleQuickDemo = (userRole: 'admin' | 'manager' | 'cashier'): void => {
-    setError(null);
-    if (userRole === 'admin') {
-      setUsername('admin');
-      setPassword('admin123');
-      void login('admin', 'admin123');
-    } else if (userRole === 'manager') {
-      setUsername('manager');
-      setPassword('manager123');
-      void login('manager', 'manager123');
-    } else {
-      setUsername('cashier');
-      setPassword('cashier123');
-      void login('cashier', 'cashier123');
+    const res = await register({
+      fullName: regFullName,
+      storeName: regStoreName,
+      email: regEmail,
+      phone: regPhone,
+      password: regPassword,
+      plan: selectedPlan,
+      billingCycle,
+      maxCounters: resolvedCounters,
+      paymentProvider,
+    });
+
+    setLoading(false);
+    if (!res.success) {
+      setError(res.error ?? 'Could not complete organization registration.');
     }
   };
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0d1218 0%, #131921 50%, #1b2530 100%)',
-        color: 'white',
-        padding: '1.5rem',
-        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '480px',
-          background: 'rgba(27, 37, 48, 0.9)',
-          backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          borderRadius: '1.25rem',
-          padding: '2.5rem',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6)',
-        }}
-      >
-        {/* Back to product showcase */}
-        {onBack && (
-          <div style={{ marginBottom: '1rem' }}>
+    <div className={`min-h-screen flex items-center justify-center p-4 sm:p-6 transition-colors ${bgPage}`}>
+      <div className={`w-full ${mode === 'register' && regStep === 'plan' ? 'max-w-4xl' : 'max-w-lg'} rounded-2xl border p-6 sm:p-8 transition-all ${bgCard}`}>
+        {/* Top bar */}
+        <div className="flex items-center justify-between mb-6">
+          {onBack ? (
             <button
               type="button"
               onClick={onBack}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#f7a83e',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.2rem 0',
-              }}
+              className="text-xs font-semibold text-amber-600 hover:text-amber-500 transition"
             >
-              ← Back to MartPOS Overview
+              ← Back to Overview
             </button>
-          </div>
-        )}
+          ) : (
+            <span />
+          )}
 
-        {/* Brand header */}
-        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div
-            style={{
-              width: '4.25rem',
-              height: '4.25rem',
-              margin: '0 auto 1rem',
-              borderRadius: '1.25rem',
-              background: 'linear-gradient(135deg, #f7a83e, #f0932a)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#131921',
-              boxShadow: '0 10px 25px rgba(240, 147, 42, 0.35)',
-            }}
+          <button
+            type="button"
+            onClick={() => setTheme(isLight ? 'dark' : 'light')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+              isLight
+                ? 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
+                : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+            }`}
           >
-            <Crown size={32} strokeWidth={2.2} />
-          </div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.025em', margin: 0 }}>
-            MARTPOS <span style={{ color: '#f0932a', fontSize: '0.875rem', verticalAlign: 'super', fontWeight: 700 }}>CLOUD</span>
-          </h1>
-          <p style={{ color: '#97a3b3', fontSize: '0.875rem', marginTop: '0.375rem' }}>
-            Next-Gen Multi-Counter Cloud POS & ERP
-          </p>
+            {isLight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5 text-amber-400" />}
+            {isLight ? 'Dark' : 'Light'}
+          </button>
+        </div>
 
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.375rem',
-              marginTop: '0.75rem',
-              padding: '0.25rem 0.75rem',
-              background: 'rgba(240, 147, 42, 0.12)',
-              border: '1px solid rgba(240, 147, 42, 0.25)',
-              borderRadius: '999px',
-              fontSize: '0.75rem',
-              color: '#f7a83e',
-              fontWeight: 600,
-            }}
-          >
-            <Sparkles size={12} />
-            <span>3 Days Free Trial Included • Cloud & Offline Sync</span>
+        {/* Brand Header */}
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-11 w-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm">
+            <Crown className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">MartPOS Enterprise</h1>
+            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              Multi-Counter Retail POS & Cloud Inventory
+            </p>
           </div>
         </div>
 
-        {/* Tab switcher: Sign In vs Create Account */}
-        <div
-          style={{
-            display: 'flex',
-            background: '#131921',
-            borderRadius: '0.625rem',
-            padding: '0.25rem',
-            marginBottom: '1.5rem',
-            border: '1px solid #1b2530',
-          }}
-        >
+        {/* Mode Switcher */}
+        <div className={`grid grid-cols-2 p-1 rounded-xl mb-6 ${isLight ? 'bg-slate-100' : 'bg-slate-950 border border-slate-800'}`}>
           <button
             type="button"
             onClick={() => {
               setMode('signin');
               setError(null);
             }}
-            style={{
-              flex: 1,
-              padding: '0.625rem',
-              borderRadius: '0.5rem',
-              border: 'none',
-              background: mode === 'signin' ? '#f0932a' : 'transparent',
-              color: mode === 'signin' ? '#131921' : '#97a3b3',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
+            className={`py-2 rounded-lg text-xs font-bold transition ${
+              mode === 'signin'
+                ? isLight
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'bg-amber-500 text-slate-950'
+                : isLight
+                  ? 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-400 hover:text-white'
+            }`}
           >
-            Sign In
+            Sign In (Role Login)
           </button>
           <button
             type="button"
             onClick={() => {
               setMode('register');
+              setRegStep('details');
               setError(null);
             }}
-            style={{
-              flex: 1,
-              padding: '0.625rem',
-              borderRadius: '0.5rem',
-              border: 'none',
-              background: mode === 'register' ? '#f0932a' : 'transparent',
-              color: mode === 'register' ? '#131921' : '#97a3b3',
-              fontWeight: 700,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
+            className={`py-2 rounded-lg text-xs font-bold transition ${
+              mode === 'register'
+                ? isLight
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'bg-amber-500 text-slate-950'
+                : isLight
+                  ? 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-400 hover:text-white'
+            }`}
           >
-            Create Account
+            Register Organization
           </button>
         </div>
 
-        {/* Google OAuth Login Button */}
-        <button
-          type="button"
-          onClick={() => void handleGoogleLogin()}
-          disabled={loading}
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.75rem',
-            padding: '0.75rem 1rem',
-            borderRadius: '0.625rem',
-            background: '#ffffff',
-            color: '#131921',
-            border: 'none',
-            fontSize: '0.9375rem',
-            fontWeight: 600,
-            cursor: loading ? 'not-allowed' : 'pointer',
-            boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-            transition: 'all 0.2s ease',
-            marginBottom: '1.25rem',
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-            />
-          </svg>
-          Continue with Google
-        </button>
-
-        {/* Divider */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '1rem',
-            marginBottom: '1.25rem',
-            color: '#5f7085',
-            fontSize: '0.75rem',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
-          <span>Or with email</span>
-          <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
-        </div>
-
-        {/* Error message */}
         {error && (
-          <div
-            style={{
-              padding: '0.75rem 1rem',
-              borderRadius: '0.5rem',
-              background: 'rgba(220, 38, 38, 0.15)',
-              border: '1px solid rgba(220, 38, 38, 0.3)',
-              color: '#fca5a5',
-              fontSize: '0.8125rem',
-              marginBottom: '1.25rem',
-            }}
-          >
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
             {error}
           </div>
         )}
 
-        {/* SIGN IN FORM */}
+        {/* SIGN IN: Role Selector + Org Name + Username + Password */}
         {mode === 'signin' && (
-          <form onSubmit={handleSignIn} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <form onSubmit={(e) => void handleSignIn(e)} className="space-y-4">
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Username or Email
-              </label>
-              <div style={{ position: 'relative' }}>
-                <User
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
+              <label className={labelCls}>Select Your Role</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {ROLE_OPTIONS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setSelectedRole(r.id)}
+                    className={`p-2.5 rounded-xl border text-left transition ${
+                      selectedRole === r.id
+                        ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : isLight
+                          ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                          : 'border-slate-800 bg-slate-950 hover:bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{r.label}</div>
+                    <div className={`text-[10px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{r.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Organization Name</label>
+              <div className="relative">
+                <Store className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  required
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  placeholder="Enter your organization name"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Username or Email</label>
+              <div className="relative">
+                <User className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '0.6875rem 0.875rem 0.6875rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="admin or your email"
+                  placeholder="Enter your username or email"
+                  className={inputCls}
                 />
               </div>
             </div>
 
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Password
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Lock
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
+              <label className={labelCls}>Password</label>
+              <div className="relative">
+                <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
+                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '0.6875rem 0.875rem 0.6875rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="admin123"
+                  placeholder="Enter your password"
+                  className={inputCls}
                 />
               </div>
             </div>
@@ -414,309 +326,312 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
             <button
               type="submit"
               disabled={loading}
-              style={{
-                marginTop: '0.5rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem',
-                background: '#f0932a',
-                color: '#131921',
-                border: 'none',
-                borderRadius: '0.5rem',
-                fontSize: '0.9375rem',
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading ? 0.7 : 1,
-                transition: 'background 0.2s ease',
-              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-60"
             >
-              <span>{loading ? 'Signing in...' : 'Sign In to Dashboard'}</span>
-              <ArrowRight size={16} />
+              <span>{loading ? 'Signing In...' : `Sign In as ${ROLE_OPTIONS.find((r) => r.id === selectedRole)?.label}`}</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         )}
 
-        {/* REGISTER / CREATE ACCOUNT FORM */}
-        {mode === 'register' && (
-          <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Owner / Full Name
-              </label>
-              <div style={{ position: 'relative' }}>
-                <User
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
-                <input
-                  type="text"
-                  value={regFullName}
-                  onChange={(e) => setRegFullName(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.875rem 0.625rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="e.g. Mubeen Khan"
-                />
+        {/* REGISTER ORGANIZATION STEP 1: DETAILS */}
+        {mode === 'register' && regStep === 'details' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Organization / Store Name</label>
+                <div className="relative">
+                  <Store className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={regStoreName}
+                    onChange={(e) => setRegStoreName(e.target.value)}
+                    placeholder="Enter organization name"
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Owner Full Name</label>
+                <div className="relative">
+                  <User className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={regFullName}
+                    onChange={(e) => setRegFullName(e.target.value)}
+                    placeholder="Enter full name"
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Work Email</label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    placeholder="owner@company.com"
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Phone Number (for OTP)</label>
+                <div className="relative">
+                  <Phone className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    placeholder="+92 3XX XXXXXXX"
+                    className={inputCls}
+                  />
+                </div>
               </div>
             </div>
 
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Mart / Business Name
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Store
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
-                <input
-                  type="text"
-                  value={regStoreName}
-                  onChange={(e) => setRegStoreName(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.875rem 0.625rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="e.g. Metro Hyper Mart"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Email Address / Login ID
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Mail
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
-                <input
-                  type="email"
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.875rem 0.625rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="owner@yourmart.com"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#c3cad3',
-                  marginBottom: '0.375rem',
-                }}
-              >
-                Create Password
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Lock
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '0.875rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#5f7085',
-                  }}
-                />
+              <label className={labelCls}>Admin Password (min 6 characters)</label>
+              <div className="relative">
+                <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
                   required
                   minLength={6}
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.875rem 0.625rem 2.5rem',
-                    background: '#131921',
-                    border: '1px solid #3b4a5e',
-                    borderRadius: '0.5rem',
-                    color: 'white',
-                    fontSize: '0.875rem',
-                    outline: 'none',
-                  }}
-                  placeholder="At least 6 characters"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder="Create a strong password"
+                  className={inputCls}
                 />
               </div>
             </div>
 
             <button
-              type="submit"
-              disabled={loading}
-              style={{
-                marginTop: '0.5rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem',
-                background: '#f0932a',
-                color: '#131921',
-                border: 'none',
-                borderRadius: '0.5rem',
-                fontSize: '0.9375rem',
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading ? 0.7 : 1,
-                transition: 'background 0.2s ease',
+              type="button"
+              onClick={() => {
+                if (!regStoreName.trim() || !regFullName.trim() || !regEmail.trim() || regPassword.length < 6) {
+                  setError('Please fill Organization Name, Owner Name, Email, and a 6+ char password.');
+                  return;
+                }
+                setError(null);
+                setRegStep('plan');
               }}
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition"
             >
-              <span>{loading ? 'Creating Mart Account...' : 'Start 3-Day Free Trial'}</span>
-              <Sparkles size={16} />
+              <span>Next: Select Counters & Plan</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
-          </form>
+          </div>
         )}
 
-        {/* Quick Demo Login (for fast 1-click test) */}
-        {mode === 'signin' && (
-          <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ fontSize: '0.75rem', color: '#97a3b3', marginBottom: '0.5rem', textAlign: 'center' }}>
-              Instant 1-Click Demo Login:
+        {/* REGISTER ORGANIZATION STEP 2: PLANS, CURRENCY & PAYMENT METHOD */}
+        {mode === 'register' && regStep === 'plan' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className={`inline-flex rounded-xl p-1 ${isLight ? 'bg-slate-100' : 'bg-slate-950 border border-slate-800'}`}>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold ${billingCycle === 'monthly' ? 'bg-amber-500 text-slate-950' : ''}`}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('yearly')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold ${billingCycle === 'yearly' ? 'bg-amber-500 text-slate-950' : ''}`}
+                >
+                  Yearly (Save)
+                </button>
+              </div>
+
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold ${isLight ? 'border-slate-300 bg-white text-slate-900' : 'border-slate-700 bg-slate-950 text-white'}`}
+              >
+                <option value="PKR">Currency: PKR</option>
+                <option value="USD">Currency: USD</option>
+                <option value="AED">Currency: AED</option>
+                <option value="SAR">Currency: SAR</option>
+                <option value="GBP">Currency: GBP</option>
+                <option value="EUR">Currency: EUR</option>
+              </select>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {SUBSCRIPTION_PLANS.map((plan) => {
+                const active = selectedPlan === plan.id;
+                const pricePkr = billingCycle === 'monthly' ? plan.monthlyPkr : plan.yearlyPkr;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`p-3.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                      active
+                        ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-500/5'
+                        : isLight
+                          ? 'border-slate-200 hover:border-slate-300 bg-white'
+                          : 'border-slate-800 hover:border-slate-700 bg-slate-950'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-bold">{plan.name}</div>
+                      <div className="text-lg font-black mt-1 text-amber-600 dark:text-amber-400">
+                        {formatPlanPrice(pricePkr, currency)}
+                      </div>
+                      <div className="text-[10px] text-slate-500">per {billingCycle === 'monthly' ? 'month' : 'year'}</div>
+                    </div>
+                    <ul className="mt-3 space-y-1 text-[11px] text-slate-500">
+                      {plan.features.slice(0, 2).map((f) => (
+                        <li key={f} className="flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedPlan === 'custom' && (
+              <div className={`p-3 rounded-xl border ${isLight ? 'border-slate-200 bg-slate-50' : 'border-slate-800 bg-slate-950'}`}>
+                <label className={labelCls}>Custom Counter Count (Minimum 8 Counters)</label>
+                <input
+                  type="number"
+                  min={8}
+                  max={500}
+                  value={customCounters}
+                  onChange={(e) => setCustomCounters(Math.max(8, Number(e.target.value) || 8))}
+                  className={inputCls.replace('pl-10', 'pl-3')}
+                />
+              </div>
+            )}
+
+            <div>
+              <label className={labelCls}>Payment Gateway</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PAYMENT_PROVIDERS.map((prov) => (
+                  <button
+                    key={prov.id}
+                    type="button"
+                    onClick={() => setPaymentProvider(prov.id)}
+                    className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition ${
+                      paymentProvider === prov.id
+                        ? 'border-amber-500 bg-amber-500/10'
+                        : isLight
+                          ? 'border-slate-200 bg-white'
+                          : 'border-slate-800 bg-slate-950'
+                    }`}
+                  >
+                    <CreditCard className="h-4 w-4 text-amber-500 shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold">{prov.name}</div>
+                      <div className="text-[10px] text-slate-500">{prov.subtitle}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => handleQuickDemo('admin')}
-                style={{
-                  padding: '0.45rem',
-                  background: '#131921',
-                  border: '1px solid #3b4a5e',
-                  borderRadius: '0.375rem',
-                  color: '#f0932a',
-                  fontWeight: 700,
-                  fontSize: '0.75rem',
-                  cursor: 'pointer',
-                }}
+                onClick={() => setRegStep('details')}
+                className={`px-4 py-2.5 rounded-xl border text-xs font-bold ${isLight ? 'border-slate-300 text-slate-700' : 'border-slate-700 text-slate-300'}`}
               >
-                Admin
+                Back
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickDemo('manager')}
-                style={{
-                  padding: '0.45rem',
-                  background: '#131921',
-                  border: '1px solid #3b4a5e',
-                  borderRadius: '0.375rem',
-                  color: '#38bdf8',
-                  fontWeight: 700,
-                  fontSize: '0.75rem',
-                  cursor: 'pointer',
-                }}
+                disabled={loading}
+                onClick={() => void handleSendOtpAndContinue()}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition"
               >
-                Manager
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('cashier')}
-                style={{
-                  padding: '0.45rem',
-                  background: '#131921',
-                  border: '1px solid #3b4a5e',
-                  borderRadius: '0.375rem',
-                  color: '#4ade80',
-                  fontWeight: 700,
-                  fontSize: '0.75rem',
-                  cursor: 'pointer',
-                }}
-              >
-                Cashier
+                <span>{loading ? 'Sending OTP...' : 'Continue to OTP Verification'}</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* Security footer */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.375rem',
-            marginTop: '1.25rem',
-            color: '#5f7085',
-            fontSize: '0.75rem',
-          }}
-        >
-          <ShieldCheck size={14} />
-          <span>Encrypted Session • Cloud & Offline Sync Ready</span>
-        </div>
-        <div style={{ color: '#8b9bb4', fontSize: '0.75rem', marginTop: '0.75rem', textAlign: 'center' }}>
-          Powered by <strong style={{ color: '#f7a83e' }}>Zenthropic Technologies</strong>
+        {/* REGISTER ORGANIZATION STEP 3: OTP VERIFICATION */}
+        {mode === 'register' && regStep === 'otp' && (
+          <form onSubmit={(e) => void handleCompleteRegistration(e)} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+              {otpInfo || 'Enter the 6-digit verification code sent to your email or phone.'}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setOtpChannel('email')}
+                className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${otpChannel === 'email' ? 'border-amber-500 bg-amber-500/10' : 'border-slate-200'}`}
+              >
+                Verify via Email
+              </button>
+              <button
+                type="button"
+                onClick={() => setOtpChannel('phone')}
+                className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${otpChannel === 'phone' ? 'border-amber-500 bg-amber-500/10' : 'border-slate-200'}`}
+              >
+                Verify via Phone
+              </button>
+            </div>
+
+            <div>
+              <label className={labelCls}>6-Digit Verification Code (OTP)</label>
+              <div className="relative">
+                <KeyRound className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Enter 6-digit code"
+                  className={`${inputCls} tracking-widest font-mono font-bold`}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleSendOtpAndContinue()}
+                className={`px-4 py-2.5 rounded-xl border text-xs font-semibold ${isLight ? 'border-slate-300 text-slate-700' : 'border-slate-700 text-slate-300'}`}
+              >
+                Resend OTP
+              </button>
+              <button
+                type="submit"
+                disabled={loading || otpCode.length !== 6}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+              >
+                <span>{loading ? 'Verifying...' : 'Verify & Launch Organization'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Footer */}
+        <div className={`mt-6 pt-4 border-t flex items-center justify-between text-[11px] ${isLight ? 'border-slate-200 text-slate-500' : 'border-slate-800 text-slate-400'}`}>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            Tenant-Isolated & Encrypted
+          </span>
+          <span>Powered by Zenthropic Technologies</span>
         </div>
       </div>
     </div>

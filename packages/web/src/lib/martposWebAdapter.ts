@@ -108,10 +108,24 @@ function fail<T>(error: string): Result<T> {
 
 // ─── Local Storage Keys ──────────────────────────────────────────────────────
 
-const STORAGE_ROOT = 'martpos_enterprise_v2_';
+const STORAGE_ROOT = 'martpos_v3_';
+
+function getCurrentOrgScope(): string {
+  try {
+    const raw = localStorage.getItem('martpos_user');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { orgId?: string; storeName?: string; username?: string };
+      const id = parsed.orgId || parsed.storeName || parsed.username || 'default';
+      return id.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    }
+  } catch {
+    // ignore
+  }
+  return 'default';
+}
 
 function getStorageKey(subKey: string): string {
-  return `${STORAGE_ROOT}${subKey}`;
+  return `${STORAGE_ROOT}${getCurrentOrgScope()}_${subKey}`;
 }
 
 function getStored<T>(subKey: string, fallback: T): T {
@@ -134,16 +148,7 @@ function setStored<T>(subKey: string, value: T): void {
 // ─── Initial Seed Dataset (Realistic Pakistani Retail Supermarket) ─────────
 
 function getInitialCategories(): CategoryRow[] {
-  return [
-    { id: 1, name: 'Dairy & Eggs', description: 'Fresh milk, butter, cheese, eggs', sort_order: 1, is_active: true },
-    { id: 2, name: 'Beverages & Drinks', description: 'Tea, coffee, juices, soft drinks, mineral water', sort_order: 2, is_active: true },
-    { id: 3, name: 'Grains, Flours & Pulses', description: 'Basmati rice, wheat flour, daal, lentils', sort_order: 3, is_active: true },
-    { id: 4, name: 'Spices & Recipe Mix', description: 'Shan, National spices, salt, recipe mixes', sort_order: 4, is_active: true },
-    { id: 5, name: 'Snacks, Bakery & Biscuits', description: 'Biscuits, chips, rusks, cakes, chocolates', sort_order: 5, is_active: true },
-    { id: 6, name: 'Cooking Oil & Banaspati', description: 'Dalda, Habib, Mezan pure oil & ghee', sort_order: 6, is_active: true },
-    { id: 7, name: 'Personal Care & Hygiene', description: 'Soaps, shampoos, toothpaste, skin care', sort_order: 7, is_active: true },
-    { id: 8, name: 'Household & Laundry', description: 'Detergent powders, dishwashers, cleaners', sort_order: 8, is_active: true },
-  ];
+  return [];
 }
 
 function getInitialUnits(): UnitRow[] {
@@ -159,513 +164,35 @@ function getInitialUnits(): UnitRow[] {
 }
 
 function getInitialBrands(): BrandRow[] {
-  return [
-    { id: 1, name: 'National Foods', is_active: true },
-    { id: 2, name: 'Shan Foods', is_active: true },
-    { id: 3, name: "Olper's (Engro)", is_active: true },
-    { id: 4, name: 'Nestle Pakistan', is_active: true },
-    { id: 5, name: 'Tapal Tea', is_active: true },
-    { id: 6, name: 'Dalda Foods', is_active: true },
-    { id: 7, name: "Mitchell's", is_active: true },
-    { id: 8, name: 'English Biscuit Manufacturers (EBM)', is_active: true },
-    { id: 9, name: 'Unilever Pakistan', is_active: true },
-  ];
+  return [];
 }
 
 function getInitialProducts(): ProductRow[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: 1,
-      name: "Olper's Full Cream Milk 1 Litre",
-      description: 'UHT treated full cream pure dairy milk',
-      category_id: 1,
-      category_name: 'Dairy & Eggs',
-      brand_id: 3,
-      brand_name: "Olper's (Engro)",
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 1,
-          product_id: 1,
-          variant_name: '1 Litre Tetra Pack',
-          sku: 'OLP-MILK-1L',
-          unit_id: 4,
-          purchase_price_minor: 26000, // PKR 260.00
-          selling_price_minor: 29000,  // PKR 290.00
-          min_stock_alert: 12,
-          available_stock: 48,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 1,
-              variant_id: 1,
-              barcode: '8961014112345',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 2,
-      name: 'Tapal Danedar Black Tea Pouch 450g',
-      description: 'Premium Danedar Blend tea leaves',
-      category_id: 2,
-      category_name: 'Beverages & Drinks',
-      brand_id: 5,
-      brand_name: 'Tapal Tea',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 2,
-          product_id: 2,
-          variant_name: '450g Foil Pouch',
-          sku: 'TAP-DNDR-450G',
-          unit_id: 3,
-          purchase_price_minor: 62000, // PKR 620.00
-          selling_price_minor: 69000,  // PKR 690.00
-          min_stock_alert: 10,
-          available_stock: 32,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 2,
-              variant_id: 2,
-              barcode: '8964000101012',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 3,
-      name: 'Shan Special Bombay Biryani Masala 50g',
-      description: 'Authentic recipe mix for meat biryani',
-      category_id: 4,
-      category_name: 'Spices & Recipe Mix',
-      brand_id: 2,
-      brand_name: 'Shan Foods',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 3,
-          product_id: 3,
-          variant_name: '50g Box',
-          sku: 'SHN-BBRY-50G',
-          unit_id: 1,
-          purchase_price_minor: 9500,  // PKR 95.00
-          selling_price_minor: 12000,  // PKR 120.00
-          min_stock_alert: 20,
-          available_stock: 75,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 3,
-              variant_id: 3,
-              barcode: '788821000123',
-              barcode_type: 'UPC-A',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 4,
-      name: 'National Tomato Ketchup 800g Pouch',
-      description: 'Pure rich tomato ketchup pouch with nozzle',
-      category_id: 4,
-      category_name: 'Spices & Recipe Mix',
-      brand_id: 1,
-      brand_name: 'National Foods',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 4,
-          product_id: 4,
-          variant_name: '800g Spout Pouch',
-          sku: 'NAT-KTCH-800G',
-          unit_id: 1,
-          purchase_price_minor: 34000, // PKR 340.00
-          selling_price_minor: 39000,  // PKR 390.00
-          min_stock_alert: 8,
-          available_stock: 22,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 4,
-              variant_id: 4,
-              barcode: '8961011122334',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 5,
-      name: 'Dalda Pure Cooking Oil 5 Litre Tin',
-      description: 'VTF fortified healthy cooking oil',
-      category_id: 6,
-      category_name: 'Cooking Oil & Banaspati',
-      brand_id: 6,
-      brand_name: 'Dalda Foods',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 5,
-          product_id: 5,
-          variant_name: '5 Litre Tin',
-          sku: 'DAL-OIL-5L',
-          unit_id: 4,
-          purchase_price_minor: 235000, // PKR 2,350.00
-          selling_price_minor: 255000,  // PKR 2,550.00
-          min_stock_alert: 5,
-          available_stock: 16,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 5,
-              variant_id: 5,
-              barcode: '8964000202025',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 6,
-      name: 'Peek Freans Sooper Biscuits Family Pack',
-      description: 'Traditional egg & milk cookies',
-      category_id: 5,
-      category_name: 'Snacks, Bakery & Biscuits',
-      brand_id: 8,
-      brand_name: 'English Biscuit Manufacturers (EBM)',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 6,
-          product_id: 6,
-          variant_name: 'Family Pack 112g',
-          sku: 'PF-SOOP-FAM',
-          unit_id: 1,
-          purchase_price_minor: 11000, // PKR 110.00
-          selling_price_minor: 13000,  // PKR 130.00
-          min_stock_alert: 15,
-          available_stock: 54,
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 6,
-              variant_id: 6,
-              barcode: '8961013141516',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 7,
-      name: "Mitchell's Mango Jam 450g Glass Jar",
-      description: 'Real fruit mango jam made with Chaunsa mangoes',
-      category_id: 5,
-      category_name: 'Snacks, Bakery & Biscuits',
-      brand_id: 7,
-      brand_name: "Mitchell's",
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      variants: [
-        {
-          id: 7,
-          product_id: 7,
-          variant_name: '450g Jar',
-          sku: 'MIT-MJAM-450G',
-          unit_id: 1,
-          purchase_price_minor: 28000, // PKR 280.00
-          selling_price_minor: 33000,  // PKR 330.00
-          min_stock_alert: 10,
-          available_stock: 4,          // Low stock alert item!
-          is_active: true,
-          created_at: now,
-          updated_at: now,
-          barcodes: [
-            {
-              id: 7,
-              variant_id: 7,
-              barcode: '8961017181920',
-              barcode_type: 'EAN-13',
-              is_primary: true,
-              is_active: true,
-              created_at: now,
-            },
-          ],
-        },
-      ],
-    },
-  ];
+  return [];
 }
 
 function getInitialCustomers(): CustomerRow[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: 1,
-      name: 'Walk-in Customer (General Cash)',
-      phone: '0300-0000000',
-      email: null,
-      address: 'Counter Cash Sale',
-      credit_limit_minor: 0,
-      opening_balance_minor: 0,
-      current_balance_minor: 0,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 2,
-      name: 'Haji Abdul Rasheed (Monthly Khata)',
-      phone: '0300-1234567',
-      email: 'haji.rasheed@gmail.com',
-      address: 'House 42, Street 8, Sector F-10, Islamabad',
-      credit_limit_minor: 5000000, // PKR 50,000 credit limit
-      opening_balance_minor: 350000,
-      current_balance_minor: 450000, // PKR 4,500 due
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 3,
-      name: 'Muhammad Imran (Regular Retail)',
-      phone: '0321-7654321',
-      email: null,
-      address: 'Shop 12, Main Bazar, Rawalpindi',
-      credit_limit_minor: 2000000,
-      opening_balance_minor: 0,
-      current_balance_minor: 0,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 4,
-      name: 'City Hotel & Catering Services',
-      phone: '0333-9876543',
-      email: 'accounts@cityhotel.pk',
-      address: 'Commercial Blue Area, Islamabad',
-      credit_limit_minor: 15000000,
-      opening_balance_minor: 8500000,
-      current_balance_minor: 12500000, // PKR 125,000 due
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-  ];
+  return [];
 }
 
 function getInitialSuppliers(): SupplierRow[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: 1,
-      name: 'Engro Foods Distribution Hub',
-      contact_person: 'Kashif Ali (Territory Manager)',
-      phone: '0301-2223344',
-      email: 'kashif.ali@engrofoods.com',
-      address: 'Plot 14, Industrial Triangle, Kahuta Road, Islamabad',
-      opening_balance_minor: 2500000,
-      current_balance_minor: 3500000, // PKR 35,000 payable
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 2,
-      name: 'National Foods Regional Depot',
-      contact_person: 'Tariq Mehmood',
-      phone: '0322-3334455',
-      email: 'tariq.m@nfoods.com',
-      address: 'Warehouse 6, Dry Port Road, Rawalpindi',
-      opening_balance_minor: 1500000,
-      current_balance_minor: 2250000,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 3,
-      name: 'Nestle Pakistan Official Agency',
-      contact_person: 'Zahid Khan',
-      phone: '0334-4445566',
-      email: 'supply@nestleagency.pk',
-      address: 'Sector I-9/3, Industrial Area, Islamabad',
-      opening_balance_minor: 1800000,
-      current_balance_minor: 1800000,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: 4,
-      name: 'Unilever Pakistan Authorized Distributor',
-      contact_person: 'Usman Ghani',
-      phone: '0315-5556677',
-      email: 'usman.distributor@unilever.pk',
-      address: 'Westridge 1, Peshawar Road, Rawalpindi',
-      opening_balance_minor: 0,
-      current_balance_minor: 0,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    },
-  ];
+  return [];
 }
 
 function getInitialExpenseCategories(): ExpenseCategoryRow[] {
-  const now = new Date().toISOString();
-  return [
-    { id: 1, name: 'Shop Utilities (Electricity, Water, Gas)', description: 'Monthly store bills', is_active: true, created_at: now, updated_at: now },
-    { id: 2, name: 'Staff Daily Refreshment (Tea & Meal)', description: 'Cashier and sales helper tea', is_active: true, created_at: now, updated_at: now },
-    { id: 3, name: 'Shop Maintenance & Repairs', description: 'Racks, lighting, electrical fixes', is_active: true, created_at: now, updated_at: now },
-    { id: 4, name: 'Packaging, Shoppers & Thermal Paper', description: 'Polythene bags & rolls', is_active: true, created_at: now, updated_at: now },
-    { id: 5, name: 'Generator Fuel & Oil', description: 'Diesel for load shedding backup', is_active: true, created_at: now, updated_at: now },
-    { id: 6, name: 'Transportation & Carriage', description: 'Local delivery freight', is_active: true, created_at: now, updated_at: now },
-  ];
+  return [];
 }
 
 function getInitialExpenses(): ExpenseRow[] {
-  const now = new Date().toISOString();
-  const today = now.slice(0, 10);
-  return [
-    {
-      id: 1,
-      expense_number: 'EXP-1001',
-      category_id: 2,
-      category_name: 'Staff Daily Refreshment (Tea & Meal)',
-      amount_minor: 45000, // PKR 450.00
-      payment_method: 'cash',
-      description: 'Morning tea and samosas for staff',
-      expense_date: today,
-      created_by: 1,
-      created_at: now,
-      updated_at: now,
-      status: 'POSTED',
-    },
-    {
-      id: 2,
-      expense_number: 'EXP-1002',
-      category_id: 4,
-      category_name: 'Packaging, Shoppers & Thermal Paper',
-      amount_minor: 120000, // PKR 1,200.00
-      payment_method: 'cash',
-      description: '10 rolls of 80mm thermal receipt paper',
-      expense_date: today,
-      created_by: 1,
-      created_at: now,
-      updated_at: now,
-      status: 'POSTED',
-    },
-  ];
+  return [];
 }
 
 function getInitialCashSessions(): CashSessionRow[] {
-  const now = new Date().toISOString();
-  const today = now.slice(0, 10);
-  return [
-    {
-      id: 1,
-      business_date: today,
-      opened_by: 1,
-      opened_at: now,
-      opening_cash_minor: 500000, // PKR 5,000.00 opening drawer
-      closed_by: null,
-      closed_at: null,
-      expected_cash_minor: 645000,
-      actual_cash_minor: null,
-      variance_minor: 0,
-      status: 'OPEN',
-    },
-  ];
+  return [];
 }
 
 function getInitialPurchases(): PurchaseRow[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: 1,
-      purchase_number: 'PO-2026-001',
-      supplier_id: 1,
-      supplier_name: 'Engro Foods Distribution Hub',
-      supplier_invoice_number: 'ENGRO-INV-8912',
-      subtotal_minor: 1248000,
-      discount_minor: 0,
-      tax_minor: 0,
-      total_minor: 1248000, // PKR 12,480.00
-      paid_amount_minor: 1248000,
-      balance_minor: 0,
-      payment_status: 'paid',
-      notes: 'Weekly fresh dairy restock',
-      created_at: now,
-      items: [
-        {
-          id: 1,
-          purchase_id: 1,
-          variant_id: 1,
-          quantity: 48,
-          unit_cost_minor: 26000,
-          line_total_minor: 1248000,
-          product_name: "Olper's Full Cream Milk 1 Litre",
-          variant_name: '1 Litre Tetra Pack',
-        },
-      ],
-    },
-  ];
+  return [];
 }
 
 // ─── Universal Adapter Factory ──────────────────────────────────────────────
@@ -2142,8 +1669,87 @@ export function initMartposWebAdapter(): MartposApi {
         }
         return fail('Session not found');
       },
-      getReport: async () => ok({} as CashRegisterReport),
-      getShiftReport: async (_filters?: CashReportFilters) => ok({} as CashShiftReportData),
+      getReport: async (sessionId?: number) => {
+        const sessions = getStored<CashSessionRow[]>('cash_sessions', []);
+        const movements = getStored<CashMovementRow[]>('cash_movements', []);
+        const s = sessionId !== undefined
+          ? sessions.find((item) => item.id === sessionId)
+          : sessions.find((item) => item.status === 'OPEN') ?? sessions[0];
+        const targetId = s?.id ?? sessionId ?? 0;
+        const sessMovs = movements.filter((m) => m.session_id === targetId);
+        const cashIn = sessMovs
+          .filter((m) => m.movement_type === 'CASH_IN')
+          .reduce((sum, m) => sum + m.amount_minor, 0);
+        const cashOut = sessMovs
+          .filter((m) => m.movement_type === 'CASH_OUT')
+          .reduce((sum, m) => sum + m.amount_minor, 0);
+        const opening = s?.opening_cash_minor ?? 0;
+        const expected = s?.expected_cash_minor ?? opening + cashIn - cashOut;
+        return ok<CashRegisterReport>({
+          opening_cash_minor: opening,
+          cash_sales_minor: 0,
+          customer_cash_payments_minor: 0,
+          cash_expenses_minor: 0,
+          cash_in_minor: cashIn,
+          cash_out_minor: cashOut,
+          expected_closing_minor: expected,
+          actual_closing_minor: s?.actual_cash_minor ?? expected,
+          variance_minor: s?.variance_minor ?? 0,
+        });
+      },
+      getShiftReport: async (filters?: CashReportFilters) => {
+        let sessions = getStored<CashSessionRow[]>('cash_sessions', []);
+        const movements = getStored<CashMovementRow[]>('cash_movements', []);
+        if (filters?.date_from) {
+          sessions = sessions.filter((s) => s.business_date >= filters.date_from!);
+        }
+        if (filters?.date_to) {
+          sessions = sessions.filter((s) => s.business_date <= filters.date_to!);
+        }
+        const rows = sessions.map((s) => {
+          const sessMovs = movements.filter((m) => m.session_id === s.id);
+          const cashIn = sessMovs
+            .filter((m) => m.movement_type === 'CASH_IN')
+            .reduce((sum, m) => sum + m.amount_minor, 0);
+          const cashOut = sessMovs
+            .filter((m) => m.movement_type === 'CASH_OUT')
+            .reduce((sum, m) => sum + m.amount_minor, 0);
+          return {
+            ...s,
+            movements: sessMovs,
+            cash_sales_minor: 0,
+            customer_cash_payments_minor: 0,
+            cash_expenses_minor: 0,
+            cash_in_minor: cashIn,
+            cash_out_minor: cashOut,
+          };
+        });
+        const totals = rows.reduce(
+          (acc, r) => ({
+            opening_cash_minor: acc.opening_cash_minor + r.opening_cash_minor,
+            cash_sales_minor: acc.cash_sales_minor + r.cash_sales_minor,
+            customer_cash_payments_minor: acc.customer_cash_payments_minor + r.customer_cash_payments_minor,
+            cash_expenses_minor: acc.cash_expenses_minor + r.cash_expenses_minor,
+            cash_in_minor: acc.cash_in_minor + r.cash_in_minor,
+            cash_out_minor: acc.cash_out_minor + r.cash_out_minor,
+            expected_closing_minor: acc.expected_closing_minor + r.expected_cash_minor,
+            actual_closing_minor: acc.actual_closing_minor + (r.actual_cash_minor ?? 0),
+            variance_minor: acc.variance_minor + r.variance_minor,
+          }),
+          {
+            opening_cash_minor: 0,
+            cash_sales_minor: 0,
+            customer_cash_payments_minor: 0,
+            cash_expenses_minor: 0,
+            cash_in_minor: 0,
+            cash_out_minor: 0,
+            expected_closing_minor: 0,
+            actual_closing_minor: 0,
+            variance_minor: 0,
+          },
+        );
+        return ok<CashShiftReportData>({ sessions: rows, totals });
+      },
       exportReport: async () => ok<CashExportResult>({ filePath: 'shift-report.csv' }),
     },
 
@@ -2213,15 +1819,25 @@ export function initMartposWebAdapter(): MartposApi {
     // ─── Settings & Tenant Configuration ────────────────────────────────────
     settings: {
       getAll: async () => {
+        let storeName = 'My Store';
+        try {
+          const raw = localStorage.getItem('martpos_user');
+          if (raw) {
+            const u = JSON.parse(raw) as { storeName?: string };
+            if (u.storeName) storeName = u.storeName;
+          }
+        } catch {
+          // ignore
+        }
         const defaults = {
-          'store.name': 'Al-Madina Super Mart',
-          'store.phone': '0300-1234567',
-          'store.address': 'Main Commercial Market, Sector G-11, Islamabad',
-          'store.tax_number': 'STRN-987654321-0',
-          'pos.receipt_footer': 'Thank you for shopping at Al-Madina Super Mart!\nExchange within 3 days with bill.',
+          'store.name': storeName,
+          'store.phone': '',
+          'store.address': '',
+          'store.tax_number': '',
+          'pos.receipt_footer': `Thank you for shopping at ${storeName}!`,
           'currency.symbol': 'PKR',
           'currency.decimals': '0',
-          'theme.mode': 'dark',
+          'theme.mode': 'light',
           'theme.accent': 'amber',
         };
         const s = getStored<Record<string, unknown>>('settings', defaults);
@@ -2257,14 +1873,25 @@ export function initMartposWebAdapter(): MartposApi {
 
     // ─── Licensing & Hardware Lock ──────────────────────────────────────────
     licensing: {
-      getStatus: async () =>
-        ok<LicenseStatus>({
+      getStatus: async () => {
+        let storeName = 'Organization';
+        try {
+          const raw = localStorage.getItem('martpos_user');
+          if (raw) {
+            const u = JSON.parse(raw) as { storeName?: string };
+            if (u.storeName) storeName = u.storeName;
+          }
+        } catch {
+          // ignore
+        }
+        return ok<LicenseStatus>({
           status: 'VALID',
           is_active: true,
-          customer_name: 'Al-Madina Super Mart',
+          customer_name: storeName,
           machine_code: 'MARTPOS-WEB-CLOUD-2026',
           message: 'Active Enterprise Cloud License',
-        }),
+        });
+      },
       getMachineCode: async () => ok('MARTPOS-WEB-CLOUD-2026'),
       activate: async () =>
         ok<ActivationResult>({
@@ -2288,12 +1915,12 @@ export function initMartposWebAdapter(): MartposApi {
           app_version: '2.0.0-web',
           database_version: '1',
           created_at: new Date().toISOString(),
-          store_name: 'Al-Madina Super Mart',
+          store_name: 'Organization Backup',
           filename: `backup_${new Date().toISOString().slice(0, 10)}.json`,
           file_path: '',
           size_bytes: 4096,
           tables_count: 14,
-          records_count: 240,
+          records_count: 0,
         }),
       list: async () => ok<BackupMetadata[]>([]),
       getStats: async () =>

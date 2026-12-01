@@ -10,6 +10,9 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
+  KeyRound,
+  Ban,
+  Copy,
 } from 'lucide-react';
 import { getSupabase } from '@/lib/supabase';
 import { ENV_CONFIG } from '@/config/env';
@@ -20,7 +23,7 @@ interface MartOrgRow {
   ownerEmail: string;
   phone: string;
   city: string;
-  plan: 'trial' | 'starter' | 'pro' | 'enterprise';
+  plan: 'single' | 'three_counters' | 'six_counters' | 'custom' | 'trial' | 'starter' | 'pro' | 'enterprise';
   status: string;
   maxCounters: number;
   countersCount: number;
@@ -29,10 +32,14 @@ interface MartOrgRow {
 }
 
 const PLAN_BADGE_STYLES: Record<string, string> = {
-  enterprise: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  pro: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
-  starter: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  trial: 'bg-slate-700/40 text-slate-300 border-slate-600/40',
+  custom: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  enterprise: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  six_counters: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30',
+  pro: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30',
+  three_counters: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  starter: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  single: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+  trial: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
 };
 
 export function MasterAdminPage(): React.JSX.Element {
@@ -43,6 +50,7 @@ export function MasterAdminPage(): React.JSX.Element {
   const [counterFilter, setCounterFilter] = useState<'all' | 'multi' | 'single'>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [issuedKey, setIssuedKey] = useState<{ orgName: string; key: string } | null>(null);
 
   const apiBase = ENV_CONFIG.apiUrl || 'http://localhost:3001';
 
@@ -163,10 +171,54 @@ export function MasterAdminPage(): React.JSX.Element {
     setActionMsg(`Backend offline — start server (npm run dev:server) to persist trial extension for ${martName}.`);
   };
 
+  const handleIssueLicense = async (mart: MartOrgRow): Promise<void> => {
+    try {
+      const normalizedPlan = ['single', 'three_counters', 'six_counters', 'custom'].includes(mart.plan)
+        ? mart.plan
+        : 'single';
+      const res = await fetch(`${apiBase}/api/v1/master-admin/organizations/${mart.orgId}/issue-license`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan: normalizedPlan,
+          maxCounters: mart.maxCounters || 1,
+          durationDays: 365,
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { data?: { licenseKey?: string } };
+        if (json.data?.licenseKey) {
+          setIssuedKey({ orgName: mart.name, key: json.data.licenseKey });
+          setActionMsg(`Issued tamper-proof enterprise key for ${mart.name}.`);
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setActionMsg(`Start backend server (npm run dev:server) to issue signed license keys.`);
+  };
+
+  const handleRevoke = async (mart: MartOrgRow): Promise<void> => {
+    try {
+      const res = await fetch(`${apiBase}/api/v1/master-admin/organizations/${mart.orgId}/revoke`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        setActionMsg(`Suspended ${mart.name} and revoked active license.`);
+        await loadOrganizations();
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    setActionMsg(`Start backend server (npm run dev:server) to revoke ${mart.name}.`);
+  };
+
   const handleUpdatePlan = async (
     orgId: string,
     martName: string,
-    plan: 'trial' | 'starter' | 'pro' | 'enterprise',
+    plan: MartOrgRow['plan'],
     maxCounters: number
   ): Promise<void> => {
     try {
@@ -243,9 +295,33 @@ export function MasterAdminPage(): React.JSX.Element {
       </div>
 
       {actionMsg && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{actionMsg}</span>
+        </div>
+      )}
+
+      {issuedKey && (
+        <div className="card p-4 border-amber-500/40 bg-amber-50/70 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <KeyRound className="h-4 w-4 text-amber-500" />
+              Enterprise License Key Issued for {issuedKey.orgName}
+            </div>
+            <code className="block mt-1 text-[11px] font-mono text-slate-700 dark:text-amber-300 break-all">
+              {issuedKey.key}
+            </code>
+          </div>
+          <button
+            onClick={() => {
+              void navigator.clipboard.writeText(issuedKey.key);
+              setActionMsg('License key copied to clipboard.');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold shrink-0"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            Copy Key
+          </button>
         </div>
       )}
 
@@ -322,10 +398,10 @@ export function MasterAdminPage(): React.JSX.Element {
             className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
           >
             <option value="all">All Plans</option>
-            <option value="trial">Trial</option>
-            <option value="starter">Starter</option>
-            <option value="pro">Pro</option>
-            <option value="enterprise">Enterprise</option>
+            <option value="single">Single Counter</option>
+            <option value="three_counters">3 Counters</option>
+            <option value="six_counters">6 Counters</option>
+            <option value="custom">Custom (8+)</option>
           </select>
         </div>
       </div>
@@ -397,28 +473,43 @@ export function MasterAdminPage(): React.JSX.Element {
                         {mart.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-2">
+                    <td className="py-3.5 px-4 text-right space-x-1.5">
+                      <button
+                        onClick={() => void handleIssueLicense(mart)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold transition"
+                        title="Issue Signed Enterprise License Key"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Issue Key
+                      </button>
                       <button
                         onClick={() => void handleExtendTrial(mart.orgId, mart.name)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold transition"
                         title="Extend Trial by 7 Days"
                       >
                         <CalendarPlus className="h-3.5 w-3.5 text-amber-500" />
-                        +7d Trial
+                        +7d
+                      </button>
+                      <button
+                        onClick={() => void handleRevoke(mart)}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-semibold transition"
+                        title="Suspend Organization & Revoke License"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
                       </button>
                       <select
                         value={mart.plan}
                         onChange={(e) => {
                           const p = e.target.value as MartOrgRow['plan'];
-                          const maxC = p === 'enterprise' ? 20 : p === 'pro' ? 5 : p === 'starter' ? 2 : 1;
+                          const maxC = p === 'custom' ? 8 : p === 'six_counters' ? 6 : p === 'three_counters' ? 3 : 1;
                           void handleUpdatePlan(mart.orgId, mart.name, p, maxC);
                         }}
                         className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold"
                       >
-                        <option value="trial">Trial (1)</option>
-                        <option value="starter">Starter (2)</option>
-                        <option value="pro">Pro (5)</option>
-                        <option value="enterprise">Enterprise (20)</option>
+                        <option value="single">Single (1)</option>
+                        <option value="three_counters">Growth (3)</option>
+                        <option value="six_counters">SuperMart (6)</option>
+                        <option value="custom">Custom (8+)</option>
                       </select>
                     </td>
                   </tr>

@@ -3,6 +3,7 @@ import http from 'http';
 import cors from 'cors';
 import { tenancyMiddleware } from './middleware/tenancy.middleware.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { createRateLimiter } from './middleware/rateLimiter.js';
 import { MultiCounterHub } from './realtime/multiCounterHub.js';
 
 // Route Handlers
@@ -23,9 +24,10 @@ const server = http.createServer(app);
 // Initialize Realtime Multi-Counter WebSocket Mesh
 const counterHub = new MultiCounterHub(server);
 
-// Global Middleware
+// Global Middleware & Load Protection
 app.use(cors({ origin: '*' }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+app.use('/api/v1', createRateLimiter(300, 60_000));
 app.use(tenancyMiddleware);
 
 // Health check endpoint
