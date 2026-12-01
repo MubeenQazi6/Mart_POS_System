@@ -16,24 +16,24 @@
     /* ─── Reset & Base ─────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg-base:    #060A10;
-      --bg-surface: #0C1422;
-      --bg-card:    #111827;
-      --bg-card-hover: #162032;
-      --border:     rgba(255,255,255,0.07);
-      --border-glow:rgba(0,212,255,0.25);
-      --cyan:       #00D4FF;
-      --cyan-dim:   #0099CC;
-      --blue:       #3B82F6;
-      --purple:     #8B5CF6;
-      --green:      #10B981;
-      --orange:     #F59E0B;
-      --red:        #EF4444;
-      --text-1:     #F0F6FF;
-      --text-2:     #94A3B8;
-      --text-3:     #4B5A6E;
-      --gradient-primary: linear-gradient(135deg, #00D4FF 0%, #3B82F6 50%, #8B5CF6 100%);
-      --gradient-hero:    linear-gradient(135deg, #060A10 0%, #0C1422 50%, #111827 100%);
+      --bg-base:    #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-card:    #FFFFFF;
+      --bg-card-hover: #F1F5F9;
+      --border:     rgba(15,23,42,0.1);
+      --border-glow:rgba(217,119,6,0.35);
+      --cyan:       #D97706;
+      --cyan-dim:   #B45309;
+      --blue:       #2563EB;
+      --purple:     #4F46E5;
+      --green:      #059669;
+      --orange:     #D97706;
+      --red:        #DC2626;
+      --text-1:     #0F172A;
+      --text-2:     #475569;
+      --text-3:     #64748B;
+      --gradient-primary: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+      --gradient-hero:    linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
     }
     html { scroll-behavior: smooth; }
     body {
@@ -55,9 +55,9 @@
     .grid-bg {
       position: fixed; inset: 0; z-index: 0; pointer-events: none;
       background-image:
-        linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
-      background-size: 50px 50px;
+        linear-gradient(rgba(15,23,42,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15,23,42,0.025) 1px, transparent 1px);
+      background-size: 56px 56px;
     }
     .glow-orb {
       position: fixed; border-radius: 50%; filter: blur(120px);
@@ -622,7 +622,7 @@
         <div class="card-footer">
           <div>
             <div class="card-plan">Starting at</div>
-            <div class="card-price">PKR 999 <span>/ month</span></div>
+            <div class="card-price">PKR 10,000 <span>/ month</span></div>
           </div>
           <a href="https://mubeenqazi6.github.io/Mart_POS_System/martpos/" target="_blank" class="btn-primary" style="padding:0.5rem 1.25rem;font-size:0.875rem;">
             Try Free

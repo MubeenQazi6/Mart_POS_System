@@ -277,24 +277,28 @@ export function initMartposWebAdapter(): MartposApi {
           }
         }
 
+        const totalSalesRevenue = sales.reduce((sum, s) => sum + s.total_minor, 0);
+        const purchases = getStored<PurchaseRow[]>('purchases', []);
+        const totalPurchases = purchases.reduce((sum, p) => sum + (p.total_minor || 0), 0);
+
         const base: DashboardKpis = {
-          sales_revenue_minor: cloudKpis?.monthSalesMinor ? cloudKpis.monthSalesMinor : 48500000 + todayRevenue,
-          sales_invoice_count: sales.length || 312,
-          today_sales_revenue_minor: cloudKpis?.todaySalesMinor ? cloudKpis.todaySalesMinor : (todayRevenue || 1450000),
-          today_sales_invoice_count: cloudKpis?.todayTransactions ? cloudKpis.todayTransactions : (todaySales.length || 28),
-          purchases_amount_minor: 12500000,
-          purchases_invoice_count: 14,
+          sales_revenue_minor: cloudKpis?.monthSalesMinor ?? totalSalesRevenue,
+          sales_invoice_count: sales.length,
+          today_sales_revenue_minor: cloudKpis?.todaySalesMinor ?? todayRevenue,
+          today_sales_invoice_count: cloudKpis?.todayTransactions ?? todaySales.length,
+          purchases_amount_minor: totalPurchases,
+          purchases_invoice_count: purchases.length,
           today_purchases_amount_minor: 0,
           today_purchases_invoice_count: 0,
-          gross_profit_minor: 12500000,
-          expenses_minor: totalExpenses || 1240000,
-          net_profit_minor: 36100000,
-          customer_receivables_minor: totalReceivables || 6850000,
-          supplier_payables_minor: totalPayables || 35000000,
-          inventory_value_minor: stockValuation || 148520000,
-          active_product_count: products.length || cloudKpis?.totalProductsCount || 312,
-          active_customer_count: customers.length || 4,
-          active_supplier_count: suppliers.length || 4,
+          gross_profit_minor: totalSalesRevenue,
+          expenses_minor: totalExpenses,
+          net_profit_minor: totalSalesRevenue - totalExpenses,
+          customer_receivables_minor: totalReceivables,
+          supplier_payables_minor: totalPayables,
+          inventory_value_minor: stockValuation,
+          active_product_count: products.length || cloudKpis?.totalProductsCount || 0,
+          active_customer_count: customers.length,
+          active_supplier_count: suppliers.length,
           low_stock_count: cloudKpis?.lowStockCount ?? lowStock,
           out_of_stock_count: 0,
           low_stock_items: [],
@@ -307,9 +311,9 @@ export function initMartposWebAdapter(): MartposApi {
       getTopProducts: async () => ok<DashboardTopProduct[]>([]),
       getPaymentBreakdown: async () =>
         ok<DashboardPaymentBreakdown>({
-          cash_minor: 1087500,
-          card_minor: 290000,
-          credit_minor: 72500,
+          cash_minor: 0,
+          card_minor: 0,
+          credit_minor: 0,
           split_minor: 0,
         }),
       getLowStock: async () => ok<DashboardLowStockItem[]>([]),
@@ -1394,28 +1398,7 @@ export function initMartposWebAdapter(): MartposApi {
     // ─── Staff & Roles Management ───────────────────────────────────────────
     users: {
       list: async () => {
-        const users = getStored<PublicUser[]>('users', [
-          {
-            id: 1,
-            username: 'admin',
-            full_name: 'Store Administrator',
-            role: 'admin',
-            is_active: true,
-            allowed_modules: ['*'],
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          {
-            id: 2,
-            username: 'cashier1',
-            full_name: 'Muhammad Asif (Morning Shift)',
-            role: 'cashier',
-            is_active: true,
-            allowed_modules: ['pos', 'customers', 'returns'],
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-        ]);
+        const users = getStored<PublicUser[]>('users', []);
         return ok(users);
       },
       getById: async (id: number) => {
@@ -1426,18 +1409,46 @@ export function initMartposWebAdapter(): MartposApi {
       create: async (input) => {
         const users = getStored<PublicUser[]>('users', []);
         const now = new Date().toISOString();
+        const cleanUsername = input.username.trim().toLowerCase();
+        if (users.some((u) => u.username.toLowerCase() === cleanUsername)) {
+          return fail('A staff user with this username already exists.');
+        }
         const newUser: PublicUser = {
           id: Date.now(),
-          username: input.username,
-          full_name: input.full_name,
+          username: cleanUsername,
+          full_name: input.full_name.trim(),
           role: input.role,
           is_active: true,
-          allowed_modules: ['*'],
+          allowed_modules: input.allowed_modules ?? ['*'],
           created_at: now,
           updated_at: now,
         };
         users.push(newUser);
         setStored('users', users);
+
+        // Sync with Role-Based Auth Store so staff can log in immediately without email verification
+        try {
+          const curUserRaw = localStorage.getItem('martpos_user');
+          const curUser = curUserRaw
+            ? (JSON.parse(curUserRaw) as { orgId?: string; storeName?: string })
+            : {};
+          const staffRaw = localStorage.getItem('martpos_org_staff_accounts');
+          const staffList = staffRaw ? (JSON.parse(staffRaw) as Array<Record<string, unknown>>) : [];
+          staffList.push({
+            id: `stf_${newUser.id}`,
+            orgId: curUser.orgId || getCurrentOrgScope(),
+            orgName: curUser.storeName || 'Organization',
+            username: cleanUsername,
+            fullName: newUser.full_name,
+            password: input.password,
+            role: newUser.role,
+            createdAt: now,
+          });
+          localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
+        } catch {
+          // ignore
+        }
+
         return ok(newUser);
       },
       update: async (input) => {

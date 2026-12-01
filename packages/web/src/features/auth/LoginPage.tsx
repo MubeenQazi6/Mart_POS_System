@@ -122,11 +122,7 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
       setError(res.error ?? 'Could not send verification code.');
       return;
     }
-    setOtpInfo(
-      res.previewCode
-        ? `Verification code sent to ${target}. (Test/UAT Code: ${res.previewCode})`
-        : `A 6-digit verification code has been sent to ${target}.`,
-    );
+    setOtpInfo(`A 6-digit verification code has been sent to ${target}.`);
     setRegStep('otp');
   };
 
