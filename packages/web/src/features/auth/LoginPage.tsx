@@ -158,7 +158,7 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
   };
 
   return (
-    <div className={`min-h-screen flex items-center justify-center p-4 sm:p-6 transition-colors ${bgPage}`}>
+    <div className={`h-screen overflow-y-auto flex items-start sm:items-center justify-center p-4 sm:p-6 transition-colors ${bgPage}`}>
       <div className={`w-full ${mode === 'register' && regStep === 'plan' ? 'max-w-4xl' : 'max-w-lg'} rounded-2xl border p-6 sm:p-8 transition-all ${bgCard}`}>
         {/* Top bar */}
         <div className="flex items-center justify-between mb-6">

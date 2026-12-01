@@ -19,12 +19,14 @@ interface CounterState {
   activeCounterId: string;
   activeCounterName: string;
   counters: CounterOption[];
+  maxCounters: number;
   wsConnected: boolean;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
   orgId: string;
 
   setCounter: (counterId: string) => void;
+  setMaxCounters: (max: number) => void;
   setOrgId: (orgId: string) => void;
   connectMesh: () => void;
   disconnectMesh: () => void;
@@ -60,11 +62,21 @@ export const useCounterStore = create<CounterState>((set, get) => {
   return {
     activeCounterId: initialOption.id,
     activeCounterName: initialOption.name,
-    counters: DEFAULT_COUNTERS,
+    counters: DEFAULT_COUNTERS.slice(0, 1),
+    maxCounters: 1,
     wsConnected: false,
     syncStatus: 'idle',
     lastSyncedAt: null,
     orgId: getSavedOrgId(),
+
+    setMaxCounters: (max) => {
+      const safeMax = Math.max(1, max);
+      const list = Array.from({ length: safeMax }, (_, i) => ({
+        id: `counter-${i + 1}`,
+        name: DEFAULT_COUNTERS[i]?.name ?? `Counter ${i + 1}`,
+      }));
+      set({ maxCounters: safeMax, counters: list });
+    },
 
     setCounter: (counterId) => {
       const found = get().counters.find((c) => c.id === counterId) ?? {

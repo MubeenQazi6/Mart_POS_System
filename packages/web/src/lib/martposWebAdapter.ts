@@ -1413,6 +1413,26 @@ export function initMartposWebAdapter(): MartposApi {
         if (users.some((u) => u.username.toLowerCase() === cleanUsername)) {
           return fail('A staff user with this username already exists.');
         }
+
+        // Enforce package counter/user limit
+        let maxCounters = 1;
+        try {
+          const curUserRaw = localStorage.getItem('martpos_user');
+          if (curUserRaw) {
+            const curUser = JSON.parse(curUserRaw) as { maxCounters?: number };
+            if (typeof curUser.maxCounters === 'number' && curUser.maxCounters >= 1) {
+              maxCounters = curUser.maxCounters;
+            }
+          }
+        } catch {
+          // ignore
+        }
+        const activeCount = users.filter((u) => u.is_active).length;
+        if (activeCount >= maxCounters) {
+          return fail(
+            `Package limit reached (${activeCount}/${maxCounters} users/counters). Upgrade your plan in Settings to add more users or counters.`,
+          );
+        }
         const newUser: PublicUser = {
           id: Date.now(),
           username: cleanUsername,

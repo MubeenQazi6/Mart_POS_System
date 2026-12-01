@@ -27,7 +27,7 @@ export function MartPosProductShowcase({ onProceedToLogin }: MartPosProductShowc
   const isLight = theme === 'light';
 
   return (
-    <div className={`min-h-screen flex flex-col antialiased selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden transition-colors ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-slate-950 text-slate-100'}`}>
+    <div className={`h-screen overflow-y-auto flex flex-col antialiased selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden transition-colors ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-slate-950 text-slate-100'}`}>
       {/* Background Glows */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 left-1/3 w-[600px] h-[600px] bg-amber-500/10 rounded-full blur-[130px]" />
