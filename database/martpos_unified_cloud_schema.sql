@@ -121,6 +121,26 @@ CREATE TABLE IF NOT EXISTS public.sync_log (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Ensure columns exist if tables were created by an earlier schema version
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS owner_email TEXT,
+  ADD COLUMN IF NOT EXISTS city TEXT,
+  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ACTIVE';
+
+ALTER TABLE public.counters
+  ADD COLUMN IF NOT EXISTS counter_code TEXT;
+
+ALTER TABLE public.cloud_products
+  ADD COLUMN IF NOT EXISTS local_id INT,
+  ADD COLUMN IF NOT EXISTS sku TEXT;
+
+ALTER TABLE public.cloud_sales
+  ADD COLUMN IF NOT EXISTS counter_code TEXT DEFAULT 'counter-1',
+  ADD COLUMN IF NOT EXISTS tendered_minor BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS change_minor BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS customer_name TEXT,
+  ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 -- Indexes for fast multi-tenant queries
 CREATE INDEX IF NOT EXISTS idx_cloud_products_org_barcode ON public.cloud_products(org_id, barcode);
 CREATE INDEX IF NOT EXISTS idx_cloud_sales_org_created ON public.cloud_sales(org_id, created_at DESC);
