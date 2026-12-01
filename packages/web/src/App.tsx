@@ -13,6 +13,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { MartPosProductShowcase } from '@/features/landing/MartPosProductShowcase';
 import { UatGatekeeper } from '@/components/shell/UatGatekeeper';
 import { OnlineGuard } from '@/components/shell/OnlineGuard';
+import { LicenseGate } from '@/components/shell/LicenseGate';
 import { Crown, Loader2, Database, ShieldCheck } from 'lucide-react';
 import { APP_NAME } from '@shared/constants/app';
 
@@ -149,11 +150,13 @@ export default function App(): React.JSX.Element {
               <MartPosProductShowcase onProceedToLogin={() => setShowLogin(true)} />
             )
           ) : (
-            <MemoryRouter>
-              <AppShell appInfo={appInfo}>
-                <AppRoutes />
-              </AppShell>
-            </MemoryRouter>
+            <LicenseGate>
+              <MemoryRouter>
+                <AppShell appInfo={appInfo}>
+                  <AppRoutes />
+                </AppShell>
+              </MemoryRouter>
+            </LicenseGate>
           )}
         </ToastProvider>
       </ErrorBoundary>

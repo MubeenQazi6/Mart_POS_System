@@ -153,9 +153,21 @@ export default function App(): React.JSX.Element {
           <LoginPage />
         ) : (
           <HashRouter>
-            <AppShell appInfo={appInfo}>
-              <AppRoutes />
-            </AppShell>
+            <div className="flex flex-col h-screen w-screen overflow-hidden">
+              {licenseStatus &&
+                typeof licenseStatus.days_remaining === 'number' &&
+                licenseStatus.days_remaining <= 7 &&
+                licenseStatus.days_remaining > 0 && (
+                  <div className="bg-amber-500 text-slate-950 px-4 py-1 text-xs font-bold text-center shrink-0">
+                    Renewal Notice: Your MartPOS license expires in {licenseStatus.days_remaining} day(s). Please renew before expiry to avoid lockout.
+                  </div>
+                )}
+              <div className="flex-1 min-h-0">
+                <AppShell appInfo={appInfo}>
+                  <AppRoutes />
+                </AppShell>
+              </div>
+            </div>
           </HashRouter>
         )}
         </ToastProvider>

@@ -84,7 +84,7 @@ import type {
   ReportFilterParams,
   ExportResult,
 } from '@shared/types/reports';
-import type { LicenseStatus, ActivationResult } from '@shared/types/licensing';
+import type { LicenseStatus } from '@shared/types/licensing';
 import type { BackupMetadata, DatabaseStats, BackupValidationResult, RestoreResult } from '@shared/types/backup';
 import type { PrinterDeviceInfo, TestPrintResult, PrintSilentResult } from '@shared/types/hardware';
 import type { AppNotification } from '@shared/types/notifications';
@@ -1984,34 +1984,34 @@ export function initMartposWebAdapter(): MartposApi {
     licensing: {
       getStatus: async () => {
         let storeName = 'Organization';
+        let trialEndsAt: string | undefined;
         try {
           const raw = localStorage.getItem('martpos_user');
           if (raw) {
-            const u = JSON.parse(raw) as { storeName?: string };
+            const u = JSON.parse(raw) as { storeName?: string; trialEndsAt?: string };
             if (u.storeName) storeName = u.storeName;
+            trialEndsAt = u.trialEndsAt;
           }
         } catch {
           // ignore
         }
+        const msLeft = trialEndsAt ? new Date(trialEndsAt).getTime() - Date.now() : 7 * 86400000;
+        const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+        const active = msLeft > 0;
         return ok<LicenseStatus>({
-          status: 'VALID',
-          is_active: true,
+          status: active ? 'TRIAL' : 'EXPIRED',
+          is_active: active,
+          days_remaining: daysLeft,
           customer_name: storeName,
           machine_code: 'MARTPOS-WEB-CLOUD-2026',
-          message: 'Active Enterprise Cloud License',
+          message: active
+            ? `Active Cloud License (${daysLeft} day(s) remaining)`
+            : 'License expired — activation required',
         });
       },
       getMachineCode: async () => ok('MARTPOS-WEB-CLOUD-2026'),
       activate: async () =>
-        ok<ActivationResult>({
-          success: true,
-          status: {
-            status: 'VALID',
-            is_active: true,
-            machine_code: 'MARTPOS-WEB-CLOUD-2026',
-            message: 'Enterprise License Activated',
-          },
-        }),
+        fail('Please activate your Enterprise License Key via the License Activation Gate.'),
       deactivate: async () => ok(undefined),
     },
 
