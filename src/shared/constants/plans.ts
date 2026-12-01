@@ -1,4 +1,4 @@
-export type PlanId = 'free_trial' | 'single' | 'three_counters' | 'six_counters' | 'custom';
+export type PlanId = 'free_trial' | 'offline_single' | 'single' | 'three_counters' | 'six_counters' | 'custom';
 export type BillingCycle = 'monthly' | 'yearly';
 export type SupportedCurrency = 'PKR' | 'USD' | 'AED' | 'SAR' | 'GBP' | 'EUR';
 export type PaymentProvider = 'stripe' | 'easypaisa' | 'jazzcash' | 'bank_transfer';
@@ -26,9 +26,24 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     yearlyPkr: 0,
     features: [
       '7 Days Full Access (1 Counter)',
-      'Offline SQLite + Cloud Sync',
+      'Cloud Sync + Multi-Device',
       'Upgrade Anytime in Settings',
       'No Payment Required Now',
+    ],
+  },
+  {
+    id: 'offline_single',
+    name: 'Offline Desktop (1 Counter)',
+    tagline: '100% offline local SQLite mode — Desktop app only, single counter',
+    minCounters: 1,
+    maxCounters: 1,
+    monthlyPkr: 5000,
+    yearlyPkr: 50000,
+    features: [
+      '100% Offline SQLite (No Internet)',
+      'Desktop App Only (1 Counter)',
+      'Local Backups & Thermal Print',
+      'Upgrade to Cloud Anytime',
     ],
   },
   {

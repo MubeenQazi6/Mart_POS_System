@@ -161,17 +161,18 @@ export const useCounterStore = create<CounterState>((set, get) => {
       const { orgId, activeCounterId, activeCounterName } = get();
       set({ syncStatus: 'syncing' });
 
+      let productsPayload: Array<{
+        localId: number;
+        name: string;
+        sku?: string;
+        barcode: string;
+        costPriceMinor: number;
+        sellingPriceMinor: number;
+        stockQuantity: number;
+        isActive: boolean;
+      }> = [];
+
       try {
-        let productsPayload: Array<{
-          localId: number;
-          name: string;
-          sku?: string;
-          barcode: string;
-          costPriceMinor: number;
-          sellingPriceMinor: number;
-          stockQuantity: number;
-          isActive: boolean;
-        }> = [];
 
         if (window.martpos?.products?.list) {
           const prodRes = await window.martpos.products.list({ is_active: true });
@@ -217,6 +218,41 @@ export const useCounterStore = create<CounterState>((set, get) => {
         set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
         showToast('success', `Cloud Sync complete (${productsPayload.length} products synced)`);
       } catch {
+        // Fallback: direct Supabase REST upsert if local backend server is not running
+        try {
+          const sbUrl = 'https://ecyaycxviwoiguugvbqr.supabase.co';
+          const sbAnon =
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjeWF5Y3h2aXdvaWd1dWd2YnFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMTMwMjgsImV4cCI6MjExMTY4OTAyOH0.Y3DRD-vSaK6iJpSoEpnm2ZwxNOpflDjp7WBFLTZBL2o';
+          const rows = productsPayload.map((p) => ({
+            org_id: orgId,
+            local_id: p.localId,
+            name: p.name,
+            sku: p.sku ?? null,
+            barcode: p.barcode,
+            cost_price_minor: p.costPriceMinor,
+            selling_price_minor: p.sellingPriceMinor,
+            stock_quantity: p.stockQuantity,
+            is_active: p.isActive,
+            updated_at: new Date().toISOString(),
+          }));
+          if (rows.length > 0) {
+            await fetch(`${sbUrl}/rest/v1/cloud_products?on_conflict=org_id,barcode`, {
+              method: 'POST',
+              headers: {
+                apikey: sbAnon,
+                Authorization: `Bearer ${sbAnon}`,
+                'Content-Type': 'application/json',
+                Prefer: 'resolution=merge-duplicates',
+              },
+              body: JSON.stringify(rows),
+            });
+          }
+          set({ syncStatus: 'synced', lastSyncedAt: new Date().toISOString() });
+          showToast('success', `Direct Supabase Sync complete (${rows.length} products)`);
+          return;
+        } catch {
+          // Offline
+        }
         set({ syncStatus: 'offline' });
         showToast('info', 'Offline mode active — data safely stored in local SQLite.');
       }

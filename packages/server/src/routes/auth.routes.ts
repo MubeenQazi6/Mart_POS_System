@@ -99,7 +99,7 @@ const registerSchema = z.object({
   email: z.string().email(),
   phone: z.string().optional(),
   password: z.string().min(6),
-  plan: z.enum(['free_trial', 'single', 'three_counters', 'six_counters', 'custom']).default('free_trial'),
+  plan: z.enum(['free_trial', 'offline_single', 'single', 'three_counters', 'six_counters', 'custom']).default('free_trial'),
   billingCycle: z.enum(['monthly', 'yearly']).default('monthly'),
   maxCounters: z.number().int().min(1).max(500).default(1),
   paymentProvider: z.enum(['stripe', 'easypaisa', 'jazzcash', 'bank_transfer']).default('stripe'),

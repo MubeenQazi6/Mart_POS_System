@@ -322,25 +322,66 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Fallback to direct Supabase or local tenant creation
     }
 
-    // 2. Also create Supabase Auth user best-effort without blocking with ugly error boxes
+    // 2. Persist Organization, Subscription, Counter, Staff & Audit in Supabase
     const sb = getSupabase();
     if (sb && isSupabaseConfigured) {
       try {
-        const { data } = await sb.auth.signUp({
-          email: cleanEmail,
-          password: input.password,
-          options: { data: { full_name: cleanName, store_name: cleanStore } },
-        });
-        if (data.user) {
-          const { data: orgRow } = await sb
-            .from('organizations')
-            .insert({ name: cleanStore, owner_id: data.user.id, owner_email: cleanEmail, contact_phone: input.phone ?? null })
-            .select('id')
-            .maybeSingle();
-          if (orgRow?.id) orgId = orgRow.id as string;
+        let ownerUid: string | null = null;
+        const { data: userRes } = await sb.auth.getUser();
+        if (userRes.user) {
+          ownerUid = userRes.user.id;
+          await sb.auth.updateUser({
+            password: input.password,
+            data: { full_name: cleanName, store_name: cleanStore },
+          });
+        } else {
+          const { data: signUpData } = await sb.auth.signUp({
+            email: cleanEmail,
+            password: input.password,
+            options: { data: { full_name: cleanName, store_name: cleanStore } },
+          });
+          ownerUid = signUpData.user?.id ?? null;
+        }
+
+        const { data: orgRow } = await sb
+          .from('organizations')
+          .insert({
+            name: cleanStore,
+            owner_id: ownerUid,
+            owner_email: cleanEmail,
+            contact_phone: input.phone ?? null,
+            status: 'ACTIVE',
+          })
+          .select('id')
+          .maybeSingle();
+
+        if (orgRow?.id) {
+          orgId = orgRow.id as string;
+          const trialEnds = new Date(Date.now() + 7 * 86400000).toISOString();
+          await Promise.all([
+            sb.from('subscriptions').insert({
+              org_id: orgId,
+              user_id: ownerUid,
+              system_slug: 'mart_pos',
+              plan: input.plan,
+              status: 'active',
+              trial_ends_at: trialEnds,
+              max_counters: input.maxCounters,
+            }),
+            sb.from('counters').upsert(
+              {
+                org_id: orgId,
+                counter_code: 'counter-1',
+                counter_name: 'Counter 1 (Main)',
+                counter_type: input.plan === 'offline_single' ? 'desktop' : 'web',
+                is_active: true,
+              },
+              { onConflict: 'org_id,counter_code' },
+            ),
+          ]);
         }
       } catch {
-        // Proceed cleanly with OTP-verified account
+        // Continue cleanly
       }
     }
 

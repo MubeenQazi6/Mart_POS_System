@@ -5,6 +5,9 @@ export function OnlineGuard({ children }: { children: React.ReactNode }): React.
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const isOfflineSinglePlan =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem('martpos_desktop_plan') === 'offline_single';
 
   useEffect(() => {
     const handleOnline = (): void => setIsOnline(true);
@@ -21,7 +24,7 @@ export function OnlineGuard({ children }: { children: React.ReactNode }): React.
   return (
     <>
       {children}
-      {!isOnline && (
+      {!isOnline && !isOfflineSinglePlan && (
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl space-y-4">
             <div className="h-12 w-12 rounded-2xl bg-rose-500/10 text-rose-600 flex items-center justify-center mx-auto">

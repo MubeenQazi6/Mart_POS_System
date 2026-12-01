@@ -720,6 +720,7 @@ export function App(): React.JSX.Element {
                 >
                   <option value="all">All Plans</option>
                   <option value="free_trial">7-Day Trial</option>
+                  <option value="offline_single">Offline Desktop (1)</option>
                   <option value="single">Single (1)</option>
                   <option value="three_counters">Growth (3)</option>
                   <option value="six_counters">SuperMart (6)</option>
@@ -787,6 +788,7 @@ export function App(): React.JSX.Element {
                                 className={`px-2 py-1 rounded-md border text-[11px] font-semibold ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
                               >
                                 <option value="free_trial">7-Day Trial (1)</option>
+                                <option value="offline_single">Offline Desktop (1)</option>
                                 <option value="single">Single (1)</option>
                                 <option value="three_counters">Growth (3)</option>
                                 <option value="six_counters">SuperMart (6)</option>
