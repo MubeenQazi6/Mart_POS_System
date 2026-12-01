@@ -12,6 +12,7 @@ import { useThemeStore } from '@renderer/stores/themeStore';
 import { useLicensingStore } from '@renderer/stores/licensingStore';
 import { LoginPage } from '@renderer/features/auth/LoginPage';
 import { LicenseLockScreen } from '@renderer/features/licensing/LicenseLockScreen';
+import { OnlineGuard } from '@renderer/components/shell/OnlineGuard';
 import { Crown, Loader2, Database, ShieldCheck } from 'lucide-react';
 import { APP_NAME } from '@shared/constants/app';
 
@@ -145,8 +146,9 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <ErrorBoundary>
-      <ToastProvider>
+    <OnlineGuard>
+      <ErrorBoundary>
+        <ToastProvider>
         {!isAuthenticated ? (
           <LoginPage />
         ) : (
@@ -156,7 +158,8 @@ export default function App(): React.JSX.Element {
             </AppShell>
           </HashRouter>
         )}
-      </ToastProvider>
-    </ErrorBoundary>
+        </ToastProvider>
+      </ErrorBoundary>
+    </OnlineGuard>
   );
 }

@@ -23,6 +23,7 @@ export interface WebUser {
   paymentProvider?: PaymentProvider;
   trialEndsAt?: string;
   supabaseId?: string;
+  allowed_modules?: string[];
 }
 
 export interface StaffAccount {
@@ -33,6 +34,7 @@ export interface StaffAccount {
   fullName: string;
   password: string;
   role: StaffRole;
+  allowed_modules?: string[];
   createdAt: string;
 }
 
@@ -114,11 +116,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   can: () => true,
   canAccessModule: (moduleId?: string) => {
     const u = get().currentUser;
-    if (!u) return false;
+    if (!u || !moduleId) return false;
     if (u.role === 'admin') return true;
-    if (u.role === 'store_manager') return !['users', 'audit-logs', 'settings'].includes(moduleId || '');
-    if (u.role === 'finance') return ['dashboard', 'inventory', 'expenses', 'cash', 'reports', 'notifications'].includes(moduleId || '');
-    return ['dashboard', 'pos', 'products', 'inventory', 'customers', 'returns', 'cash', 'notifications'].includes(moduleId || '');
+    if (Array.isArray(u.allowed_modules) && u.allowed_modules.length > 0 && !u.allowed_modules.includes('*')) {
+      return u.allowed_modules.includes(moduleId);
+    }
+    if (u.role === 'store_manager') return !['users', 'audit-logs', 'settings'].includes(moduleId);
+    if (u.role === 'finance') return ['dashboard', 'inventory', 'expenses', 'cash', 'reports', 'notifications'].includes(moduleId);
+    return ['dashboard', 'pos', 'products', 'inventory', 'customers', 'returns', 'cash', 'notifications'].includes(moduleId);
   },
 
   openLogoutModal: () => set({ isLogoutModalOpen: true }),
@@ -423,6 +428,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         full_name: match.fullName,
         storeName: match.orgName,
         role: match.role,
+        allowed_modules: match.allowed_modules,
       };
       const token = `zent_role_${Date.now()}`;
       localStorage.setItem('martpos_token', token);

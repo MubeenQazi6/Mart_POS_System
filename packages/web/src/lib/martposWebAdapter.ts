@@ -1508,9 +1508,66 @@ export function initMartposWebAdapter(): MartposApi {
         }
         return fail('User not found');
       },
-      resetPassword: async () => ok(undefined),
-      getPermissions: async () => ok(['*']),
-      updatePermissions: async () => ok({ id: 1 } as PublicUser),
+      resetPassword: async (input) => {
+        const users = getStored<PublicUser[]>('users', []);
+        const target = users.find((u) => u.id === input.userId);
+        if (!target) return fail('User not found in this organization');
+        try {
+          const orgScope = getCurrentOrgScope();
+          const curUserRaw = localStorage.getItem('martpos_user');
+          const curOrgId = curUserRaw ? (JSON.parse(curUserRaw) as { orgId?: string }).orgId : orgScope;
+          const staffRaw = localStorage.getItem('martpos_org_staff_accounts');
+          const staffList = staffRaw ? (JSON.parse(staffRaw) as Array<Record<string, unknown>>) : [];
+          for (const s of staffList) {
+            if (s.orgId === curOrgId && String(s.username).toLowerCase() === target.username.toLowerCase()) {
+              s.password = input.newPassword;
+            }
+          }
+          localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
+        } catch {
+          // ignore
+        }
+        return ok(undefined);
+      },
+      getPermissions: async (userId: number) => {
+        const users = getStored<PublicUser[]>('users', []);
+        const found = users.find((u) => u.id === userId);
+        if (!found) return fail('User not found in this organization');
+        return ok(found.allowed_modules ?? []);
+      },
+      updatePermissions: async (input) => {
+        const users = getStored<PublicUser[]>('users', []);
+        const idx = users.findIndex((u) => u.id === input.userId);
+        if (idx === -1) return fail('User not found in this organization');
+        const updatedUser: PublicUser = {
+          ...users[idx]!,
+          allowed_modules: input.allowed_modules,
+          updated_at: new Date().toISOString(),
+        };
+        users[idx] = updatedUser;
+        setStored('users', users);
+
+        // Sync org-scoped allowed_modules into martpos_org_staff_accounts
+        try {
+          const curUserRaw = localStorage.getItem('martpos_user');
+          const curOrgId = curUserRaw ? (JSON.parse(curUserRaw) as { orgId?: string }).orgId : undefined;
+          const staffRaw = localStorage.getItem('martpos_org_staff_accounts');
+          const staffList = staffRaw ? (JSON.parse(staffRaw) as Array<Record<string, unknown>>) : [];
+          for (const s of staffList) {
+            if (
+              curOrgId &&
+              s.orgId === curOrgId &&
+              String(s.username).toLowerCase() === updatedUser.username.toLowerCase()
+            ) {
+              s.allowed_modules = input.allowed_modules;
+            }
+          }
+          localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
+        } catch {
+          // ignore
+        }
+        return ok(updatedUser);
+      },
     },
 
     // ─── Store Expenses & Operational Costs ─────────────────────────────────

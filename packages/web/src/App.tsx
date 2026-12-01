@@ -12,6 +12,7 @@ import { useThemeStore } from '@/stores/themeStore';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MartPosProductShowcase } from '@/features/landing/MartPosProductShowcase';
 import { UatGatekeeper } from '@/components/shell/UatGatekeeper';
+import { OnlineGuard } from '@/components/shell/OnlineGuard';
 import { Crown, Loader2, Database, ShieldCheck } from 'lucide-react';
 import { APP_NAME } from '@shared/constants/app';
 
@@ -133,7 +134,8 @@ export default function App(): React.JSX.Element {
 
   return (
     <UatGatekeeper>
-      <ErrorBoundary>
+      <OnlineGuard>
+        <ErrorBoundary>
         <ToastProvider>
           {!isAuthenticated ? (
             showLogin ? (
@@ -155,6 +157,7 @@ export default function App(): React.JSX.Element {
           )}
         </ToastProvider>
       </ErrorBoundary>
+      </OnlineGuard>
     </UatGatekeeper>
   );
 }
