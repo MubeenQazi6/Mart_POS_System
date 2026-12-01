@@ -80,7 +80,7 @@ const registerSchema = z.object({
   email: z.string().email(),
   phone: z.string().optional(),
   password: z.string().min(6),
-  plan: z.enum(['single', 'three_counters', 'six_counters', 'custom']).default('single'),
+  plan: z.enum(['free_trial', 'single', 'three_counters', 'six_counters', 'custom']).default('free_trial'),
   billingCycle: z.enum(['monthly', 'yearly']).default('monthly'),
   maxCounters: z.number().int().min(1).max(500).default(1),
   paymentProvider: z.enum(['stripe', 'easypaisa', 'jazzcash', 'bank_transfer']).default('stripe'),
@@ -91,7 +91,7 @@ authRouter.post('/register', async (req: Request, res: Response) => {
   const data = registerSchema.parse(req.body);
   const cleanEmail = data.email.trim().toLowerCase();
 
-  const trialEnds = new Date(Date.now() + 3 * 86400000).toISOString();
+  const trialEnds = new Date(Date.now() + 7 * 86400000).toISOString();
 
   // Best-effort persist organization + subscription in Supabase
   const { data: orgRow } = await supabase

@@ -55,7 +55,7 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
   const [regPassword, setRegPassword] = useState('');
 
   // Plan & Payment
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>('single');
+  const [selectedPlan, setSelectedPlan] = useState<PlanId>('free_trial');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const [customCounters, setCustomCounters] = useState<number>(8);
   const [currency, setCurrency] = useState<SupportedCurrency>('PKR');
@@ -463,7 +463,7 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {SUBSCRIPTION_PLANS.map((plan) => {
                 const active = selectedPlan === plan.id;
                 const pricePkr = billingCycle === 'monthly' ? plan.monthlyPkr : plan.yearlyPkr;
@@ -483,9 +483,11 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
                     <div>
                       <div className="text-xs font-bold">{plan.name}</div>
                       <div className="text-lg font-black mt-1 text-amber-600 dark:text-amber-400">
-                        {formatPlanPrice(pricePkr, currency)}
+                        {plan.id === 'free_trial' ? 'FREE' : formatPlanPrice(pricePkr, currency)}
                       </div>
-                      <div className="text-[10px] text-slate-500">per {billingCycle === 'monthly' ? 'month' : 'year'}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {plan.id === 'free_trial' ? '7 days full access' : `per ${billingCycle === 'monthly' ? 'month' : 'year'}`}
+                      </div>
                     </div>
                     <ul className="mt-3 space-y-1 text-[11px] text-slate-500">
                       {plan.features.slice(0, 2).map((f) => (
@@ -514,31 +516,33 @@ export function LoginPage({ onBack }: LoginPageProps = {}): React.JSX.Element {
               </div>
             )}
 
-            <div>
-              <label className={labelCls}>Payment Gateway</label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {PAYMENT_PROVIDERS.map((prov) => (
-                  <button
-                    key={prov.id}
-                    type="button"
-                    onClick={() => setPaymentProvider(prov.id)}
-                    className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition ${
-                      paymentProvider === prov.id
-                        ? 'border-amber-500 bg-amber-500/10'
-                        : isLight
-                          ? 'border-slate-200 bg-white'
-                          : 'border-slate-800 bg-slate-950'
-                    }`}
-                  >
-                    <CreditCard className="h-4 w-4 text-amber-500 shrink-0" />
-                    <div>
-                      <div className="text-xs font-bold">{prov.name}</div>
-                      <div className="text-[10px] text-slate-500">{prov.subtitle}</div>
-                    </div>
-                  </button>
-                ))}
+            {selectedPlan !== 'free_trial' && (
+              <div>
+                <label className={labelCls}>Payment Gateway</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PAYMENT_PROVIDERS.map((prov) => (
+                    <button
+                      key={prov.id}
+                      type="button"
+                      onClick={() => setPaymentProvider(prov.id)}
+                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition ${
+                        paymentProvider === prov.id
+                          ? 'border-amber-500 bg-amber-500/10'
+                          : isLight
+                            ? 'border-slate-200 bg-white'
+                            : 'border-slate-800 bg-slate-950'
+                      }`}
+                    >
+                      <CreditCard className="h-4 w-4 text-amber-500 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold">{prov.name}</div>
+                        <div className="text-[10px] text-slate-500">{prov.subtitle}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center gap-3">
               <button

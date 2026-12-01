@@ -1,4 +1,4 @@
-export type PlanId = 'single' | 'three_counters' | 'six_counters' | 'custom';
+export type PlanId = 'free_trial' | 'single' | 'three_counters' | 'six_counters' | 'custom';
 export type BillingCycle = 'monthly' | 'yearly';
 export type SupportedCurrency = 'PKR' | 'USD' | 'AED' | 'SAR' | 'GBP' | 'EUR';
 export type PaymentProvider = 'stripe' | 'easypaisa' | 'jazzcash' | 'bank_transfer';
@@ -16,6 +16,21 @@ export interface SubscriptionPlan {
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
+  {
+    id: 'free_trial',
+    name: '7-Day Free Trial',
+    tagline: 'Try full MartPOS features free for 7 days — no card required',
+    minCounters: 1,
+    maxCounters: 1,
+    monthlyPkr: 0,
+    yearlyPkr: 0,
+    features: [
+      '7 Days Full Access (1 Counter)',
+      'Offline SQLite + Cloud Sync',
+      'Upgrade Anytime in Settings',
+      'No Payment Required Now',
+    ],
+  },
   {
     id: 'single',
     name: 'Single Counter',
