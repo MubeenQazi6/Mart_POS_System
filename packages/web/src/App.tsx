@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { HashRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import type { AppInfo } from '@shared/types/app';
 import { AppShell } from '@/components/layout/AppShell';
 import { AppRoutes } from '@/routes';
@@ -147,11 +147,11 @@ export default function App(): React.JSX.Element {
               <MartPosProductShowcase onProceedToLogin={() => setShowLogin(true)} />
             )
           ) : (
-            <HashRouter>
+            <MemoryRouter>
               <AppShell appInfo={appInfo}>
                 <AppRoutes />
               </AppShell>
-            </HashRouter>
+            </MemoryRouter>
           )}
         </ToastProvider>
       </ErrorBoundary>

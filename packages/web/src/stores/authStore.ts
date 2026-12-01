@@ -373,6 +373,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     localStorage.setItem('martpos_token', token);
     localStorage.setItem('martpos_user', JSON.stringify(webUser));
     set({ user: webUser, currentUser: webUser, token, isAuthenticated: true });
+
+    // Best-effort sync org_staff & audit_logs to Supabase for Master Admin visibility
+    if (sb && isSupabaseConfigured) {
+      void Promise.all([
+        sb.from('org_staff').upsert(
+          { org_id: orgId, username: cleanEmail, full_name: cleanName, role: 'admin', is_active: true, last_login_at: new Date().toISOString() },
+          { onConflict: 'org_id,username' },
+        ),
+        sb.from('audit_logs').insert({
+          org_id: orgId,
+          org_name: cleanStore,
+          actor: cleanEmail,
+          actor_role: 'admin',
+          action: 'ORG_REGISTERED',
+          details: `Plan=${input.plan}, Counters=${input.maxCounters}, Payment=${input.paymentProvider}`,
+          client_type: 'web',
+        }),
+      ]);
+    }
+
     return { success: true };
   },
 
@@ -408,6 +428,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       localStorage.setItem('martpos_token', token);
       localStorage.setItem('martpos_user', JSON.stringify(webUser));
       set({ user: webUser, currentUser: webUser, token, isAuthenticated: true });
+
+      const sbLogin = getSupabase();
+      if (sbLogin && isSupabaseConfigured) {
+        void sbLogin.from('audit_logs').insert({
+          org_id: match.orgId,
+          org_name: match.orgName,
+          actor: match.username,
+          actor_role: match.role,
+          action: 'USER_LOGIN',
+          details: `Role=${match.role} logged in`,
+          client_type: 'web',
+        });
+      }
+
       return { success: true };
     }
 

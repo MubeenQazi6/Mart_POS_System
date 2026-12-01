@@ -97,6 +97,7 @@ import {
   createCloudCustomer,
   createCloudSupplier,
 } from './supabaseData';
+import { getSupabase } from './supabase';
 
 function ok<T>(data: T): Result<T> {
   return { success: true, data };
@@ -1465,6 +1466,26 @@ export function initMartposWebAdapter(): MartposApi {
             createdAt: now,
           });
           localStorage.setItem('martpos_org_staff_accounts', JSON.stringify(staffList));
+
+          // Best-effort sync to Supabase org_staff & audit_logs
+          const sb = getSupabase();
+          if (sb && curUser.orgId) {
+            void Promise.all([
+              sb.from('org_staff').upsert(
+                { org_id: curUser.orgId, username: cleanUsername, full_name: newUser.full_name, role: newUser.role, is_active: true },
+                { onConflict: 'org_id,username' },
+              ),
+              sb.from('audit_logs').insert({
+                org_id: curUser.orgId,
+                org_name: curUser.storeName || 'Organization',
+                actor: cleanUsername,
+                actor_role: newUser.role,
+                action: 'STAFF_USER_CREATED',
+                details: `Created ${newUser.full_name} (${newUser.role})`,
+                client_type: 'web',
+              }),
+            ]);
+          }
         } catch {
           // ignore
         }
