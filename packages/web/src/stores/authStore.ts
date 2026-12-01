@@ -82,7 +82,6 @@ interface AuthState {
 }
 
 const ORG_STAFF_KEY = 'martpos_org_staff_accounts';
-const OTP_LOCAL_KEY = 'martpos_pending_otp';
 
 function getStoredStaff(): StaffAccount[] {
   try {
@@ -185,6 +184,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const cleanTarget = target.trim().toLowerCase();
     if (!cleanTarget) return { success: false, error: 'Please enter a valid email or phone number.' };
 
+    // 1. Real Email OTP via Supabase Auth (Free, works directly from Web & Desktop)
+    const sb = getSupabase();
+    if (channel === 'email' && sb && isSupabaseConfigured) {
+      try {
+        const { error } = await sb.auth.signInWithOtp({
+          email: cleanTarget,
+          options: { shouldCreateUser: true },
+        });
+        if (!error) {
+          return { success: true };
+        }
+        return { success: false, error: error.message };
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to send OTP email.',
+        };
+      }
+    }
+
+    // 2. Phone / Backend API OTP
     const apiBase = ENV_CONFIG.apiUrl || 'http://localhost:3001';
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/send-otp`, {
@@ -193,19 +213,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ target: cleanTarget, channel }),
       });
       if (res.ok) {
-        const json = (await res.json()) as { success: boolean; devOtpPreview?: string };
-        if (json.devOtpPreview) {
-          sessionStorage.setItem(OTP_LOCAL_KEY, JSON.stringify({ target: cleanTarget, code: json.devOtpPreview }));
-        }
-        return { success: true, previewCode: json.devOtpPreview };
+        return { success: true };
       }
     } catch {
-      // Offline fallback: generate 6-digit OTP locally
+      // Backend offline
     }
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    sessionStorage.setItem(OTP_LOCAL_KEY, JSON.stringify({ target: cleanTarget, code }));
-    return { success: true, previewCode: code };
+    return {
+      success: false,
+      error:
+        channel === 'phone'
+          ? 'SMS OTP requires an SMS gateway (Twilio/Vonage). Please use "Verify via Email" to receive a real 6-digit OTP in your inbox.'
+          : 'Unable to send email OTP right now. Please check your connection and try again.',
+    };
   },
 
   verifyOtp: async (target, code) => {
@@ -215,6 +235,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { success: false, error: 'Please enter the 6-digit verification code.' };
     }
 
+    // 1. Verify real 6-digit Email OTP against Supabase Auth
+    const sb = getSupabase();
+    if (cleanTarget.includes('@') && sb && isSupabaseConfigured) {
+      try {
+        const { data, error } = await sb.auth.verifyOtp({
+          email: cleanTarget,
+          token: cleanCode,
+          type: 'email',
+        });
+        if (error) {
+          return { success: false, error: error.message };
+        }
+        if (data.session || data.user) {
+          return { success: true };
+        }
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'OTP verification failed.',
+        };
+      }
+    }
+
+    // 2. Backend API OTP verification
     const apiBase = ENV_CONFIG.apiUrl || 'http://localhost:3001';
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/verify-otp`, {
@@ -227,18 +271,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       const errJson = (await res.json().catch(() => ({}))) as { error?: string };
       if (errJson.error) return { success: false, error: errJson.error };
-    } catch {
-      // Check local OTP store when backend is offline
-    }
-
-    try {
-      const raw = sessionStorage.getItem(OTP_LOCAL_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { target: string; code: string };
-        if (parsed.target === cleanTarget && parsed.code === cleanCode) {
-          return { success: true };
-        }
-      }
     } catch {
       // ignore
     }
