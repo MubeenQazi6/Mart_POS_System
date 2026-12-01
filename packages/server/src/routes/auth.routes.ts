@@ -29,12 +29,31 @@ authRouter.post('/send-otp', async (req: Request, res: Response) => {
     verified: false,
   });
 
-  // If email channel & Supabase configured, trigger Supabase OTP email best-effort
-  if (channel === 'email' && normalized.includes('@')) {
+  // 1. Optional Free Resend API (3,000 emails/month free) via native fetch (zero extra deps)
+  if (channel === 'email' && normalized.includes('@') && process.env.RESEND_API_KEY) {
+    try {
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.OTP_FROM_EMAIL || 'MartPOS <onboarding@resend.dev>',
+          to: [normalized],
+          subject: 'Your MartPOS 6-Digit Verification Code',
+          html: `<h2>MartPOS Verification</h2><p>Your 6-digit OTP code is:</p><h1 style="letter-spacing:6px;font-family:monospace;">${code}</h1><p>Expires in 10 minutes.</p>`,
+        }),
+      });
+    } catch {
+      // Fallback below
+    }
+  } else if (channel === 'email' && normalized.includes('@')) {
+    // 2. Fallback: Supabase Auth OTP
     try {
       await supabase.auth.signInWithOtp({
         email: normalized,
-        options: { shouldCreateUser: false },
+        options: { shouldCreateUser: true },
       });
     } catch {
       // Fallback to server-issued OTP
