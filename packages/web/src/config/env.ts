@@ -31,6 +31,13 @@ if (rawEnv.includes('prod')) {
   currentEnv = 'uat';
 }
 
+const PRD_SUPABASE_URL = 'https://ecyaycxviwoiguugvbqr.supabase.co';
+const PRD_SUPABASE_ANON =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjeWF5Y3h2aXdvaWd1dWd2YnFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMTMwMjgsImV4cCI6MjExMTY4OTAyOH0.Y3DRD-vSaK6iJpSoEpnm2ZwxNOpflDjp7WBFLTZBL2o';
+const UAT_SUPABASE_URL = 'https://mydhyrxkhoqodprnxijv.supabase.co';
+const UAT_SUPABASE_ANON =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im15ZGh5cnhraG9xb2Rwcm54aWp2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExMDY1ODgsImV4cCI6MjEwNjY4MjU4OH0.Oq_a5hscbVqnY2wEug5sZGCBluRTeh2A7WZLj0ixFOM';
+
 export const ENV_CONFIG: EnvConfig = {
   env: currentEnv,
   isDev: currentEnv === 'development',
@@ -40,8 +47,12 @@ export const ENV_CONFIG: EnvConfig = {
   appVersion: (import.meta.env.VITE_APP_VERSION as string) || '1.0.0',
   portalUrl: (import.meta.env.VITE_PORTAL_URL as string) || '',
   apiUrl: (import.meta.env.VITE_API_URL as string) || '',
-  supabaseUrl: (import.meta.env.VITE_SUPABASE_URL as string) || '',
-  supabaseAnonKey: (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || '',
+  supabaseUrl:
+    (import.meta.env.VITE_SUPABASE_URL as string) ||
+    (currentEnv === 'production' ? PRD_SUPABASE_URL : UAT_SUPABASE_URL),
+  supabaseAnonKey:
+    (import.meta.env.VITE_SUPABASE_ANON_KEY as string) ||
+    (currentEnv === 'production' ? PRD_SUPABASE_ANON : UAT_SUPABASE_ANON),
   // Isolated session storage keys prevent session collision between UAT and Production
   sessionStorageKey: `martpos_session_${currentEnv}`,
   // UAT access key required when deployed in UAT mode

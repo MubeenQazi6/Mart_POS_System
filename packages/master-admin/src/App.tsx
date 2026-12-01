@@ -22,6 +22,13 @@ import {
   Eye,
   X,
   RotateCw,
+  PlusCircle,
+  CreditCard,
+  Package,
+  Download,
+  ArrowUpRight,
+  Settings,
+  Database,
 } from 'lucide-react';
 
 const ENVS = {
@@ -37,7 +44,18 @@ const ENVS = {
   },
 } as const;
 
-type ConsoleModule = 'dashboard' | 'organizations' | 'licenses' | 'counters' | 'sessions' | 'audit';
+type ConsoleModule =
+  | 'dashboard'
+  | 'organizations'
+  | 'onboard'
+  | 'licenses'
+  | 'billing'
+  | 'counters'
+  | 'users'
+  | 'telemetry'
+  | 'audit'
+  | 'promotion'
+  | 'settings';
 
 interface StaffRow {
   id: string;
@@ -66,6 +84,7 @@ interface MartRow {
   createdAt: string;
   productsCount: number;
   salesCount: number;
+  revenueMinor: number;
 }
 
 interface CounterRow {
@@ -102,6 +121,15 @@ const PRODUCT_LABELS: Record<string, string> = {
   dine_os: 'DineOS',
 };
 
+const PLAN_MONTHLY_PKR: Record<string, number> = {
+  free_trial: 0,
+  offline_single: 5000,
+  single: 10000,
+  three_counters: 20000,
+  six_counters: 35000,
+  custom: 45000,
+};
+
 function randomCaptchaCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
@@ -130,20 +158,36 @@ export function App(): React.JSX.Element {
   const [allCounters, setAllCounters] = useState<CounterRow[]>([]);
   const [allStaff, setAllStaff] = useState<StaffRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [uatOrgCount, setUatOrgCount] = useState<number>(0);
+  const [prdOrgCount, setPrdOrgCount] = useState<number>(0);
 
   const [loading, setLoading] = useState(false);
-  // Org filters
+
+  // Filters
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState<string>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
   const [counterFilter, setCounterFilter] = useState<'all' | 'multi' | 'single'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'SUSPENDED'>('all');
 
+  // Staff filters
+  const [staffRoleFilter, setStaffRoleFilter] = useState<string>('all');
+  const [staffOrgFilter, setStaffOrgFilter] = useState<string>('all');
+
   // Audit filters
   const [auditOrgFilter, setAuditOrgFilter] = useState<string>('all');
   const [auditActionFilter, setAuditActionFilter] = useState<string>('all');
   const [auditClientFilter, setAuditClientFilter] = useState<string>('all');
   const [auditSearch, setAuditSearch] = useState<string>('');
+
+  // Onboard form
+  const [newOrgName, setNewOrgName] = useState('');
+  const [newOwnerEmail, setNewOwnerEmail] = useState('');
+  const [newOwnerPhone, setNewOwnerPhone] = useState('');
+  const [newCity, setNewCity] = useState('Hyderabad, Sindh');
+  const [newProduct, setNewProduct] = useState('mart_pos');
+  const [newPlan, setNewPlan] = useState('single');
+  const [newCounters, setNewCounters] = useState(1);
 
   const [selectedMart, setSelectedMart] = useState<MartRow | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -207,8 +251,8 @@ export function App(): React.JSX.Element {
         sb.from('counters').select('*'),
         sb.from('org_staff').select('*'),
         sb.from('cloud_products').select('id, org_id'),
-        sb.from('cloud_sales').select('id, org_id'),
-        sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
+        sb.from('cloud_sales').select('id, org_id, grand_total_minor'),
+        sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(250),
       ]);
 
       const staffList = (staff as StaffRow[]) ?? [];
@@ -218,6 +262,7 @@ export function App(): React.JSX.Element {
         const orgStaff = staffList.filter((st) => st.org_id === o.id);
         const orgP = (products ?? []).filter((p) => p.org_id === o.id);
         const orgS = (sales ?? []).filter((s) => s.org_id === o.id);
+        const rev = orgS.reduce((sum, s) => sum + Number(s.grand_total_minor || 0), 0);
         return {
           orgId: String(o.id),
           name: String(o.name),
@@ -238,6 +283,7 @@ export function App(): React.JSX.Element {
           createdAt: String(o.created_at || ''),
           productsCount: orgP.length,
           salesCount: orgS.length,
+          revenueMinor: rev,
         };
       });
 
@@ -257,6 +303,16 @@ export function App(): React.JSX.Element {
         details: String(l.details || ''),
       }));
       setAuditLogs(mappedLogs);
+
+      // Compare UAT vs PRD org counts
+      const uatSb = createClient(ENVS.uat.url, ENVS.uat.anon);
+      const prdSb = createClient(ENVS.prd.url, ENVS.prd.anon);
+      const [{ count: uCnt }, { count: pCnt }] = await Promise.all([
+        uatSb.from('organizations').select('id', { count: 'exact', head: true }),
+        prdSb.from('organizations').select('id', { count: 'exact', head: true }),
+      ]);
+      setUatOrgCount(uCnt ?? 0);
+      setPrdOrgCount(pCnt ?? 0);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Failed to load organizations.');
     } finally {
@@ -296,6 +352,61 @@ export function App(): React.JSX.Element {
     }
   };
 
+  const handleCreateOrg = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    const cfg = ENVS[env];
+    const sb = createClient(cfg.url, cfg.anon);
+    const { data: orgRow, error } = await sb
+      .from('organizations')
+      .insert({
+        name: newOrgName.trim(),
+        owner_email: newOwnerEmail.trim().toLowerCase(),
+        contact_phone: newOwnerPhone.trim() || null,
+        city: newCity.trim() || null,
+        status: 'ACTIVE',
+      })
+      .select('id')
+      .single();
+
+    if (error || !orgRow) {
+      setMessage(error?.message || 'Failed to create organization.');
+      return;
+    }
+
+    const orgId = String(orgRow.id);
+    await Promise.all([
+      sb.from('subscriptions').insert({
+        org_id: orgId,
+        system_slug: newProduct,
+        plan: newPlan,
+        status: 'active',
+        max_counters: newCounters,
+      }),
+      sb.from('counters').insert({
+        org_id: orgId,
+        counter_code: 'counter-1',
+        counter_name: 'Counter 1 (Main)',
+        counter_type: newPlan === 'offline_single' ? 'desktop' : 'web',
+        is_active: true,
+      }),
+      sb.from('org_staff').insert({
+        org_id: orgId,
+        username: newOwnerEmail.trim().toLowerCase(),
+        full_name: newOrgName.trim() + ' Admin',
+        role: 'admin',
+        is_active: true,
+      }),
+    ]);
+
+    await recordAudit('ORG_ONBOARDED', newOrgName.trim(), `Product=${newProduct}, Plan=${newPlan}, Counters=${newCounters}`, orgId);
+    setNewOrgName('');
+    setNewOwnerEmail('');
+    setNewOwnerPhone('');
+    setMessage(`Onboarded ${newOrgName.trim()} into ${env.toUpperCase()}.`);
+    setActiveModule('organizations');
+    await loadData();
+  };
+
   const handleIssueKey = async (mart: MartRow): Promise<void> => {
     try {
       const res = await fetch(`${apiBase}/api/v1/master-admin/organizations/${mart.orgId}/issue-license`, {
@@ -317,7 +428,7 @@ export function App(): React.JSX.Element {
         }
       }
     } catch {
-      // Fallback signed preview if local backend offline
+      // Fallback preview
     }
     const payloadB64 = btoa(
       JSON.stringify({
@@ -371,6 +482,24 @@ export function App(): React.JSX.Element {
     await loadData();
   };
 
+  const exportAuditCsv = (): void => {
+    const header = 'Timestamp,Organization,Actor,Role,Action,Client,Details\n';
+    const rows = filteredAudits
+      .map((a) =>
+        [a.timestamp, a.orgName, a.actor, a.actorRole, a.action, a.clientType, a.details]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(','),
+      )
+      .join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zenthropic_audit_${env}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const filteredOrgs = useMemo(
     () =>
       marts.filter((m) => {
@@ -392,6 +521,16 @@ export function App(): React.JSX.Element {
     [marts, search, productFilter, planFilter, statusFilter, counterFilter],
   );
 
+  const filteredStaff = useMemo(
+    () =>
+      allStaff.filter((s) => {
+        const matchRole = staffRoleFilter === 'all' || s.role === staffRoleFilter;
+        const matchOrg = staffOrgFilter === 'all' || s.org_id === staffOrgFilter;
+        return matchRole && matchOrg;
+      }),
+    [allStaff, staffRoleFilter, staffOrgFilter],
+  );
+
   const filteredAudits = useMemo(
     () =>
       auditLogs.filter((a) => {
@@ -409,10 +548,14 @@ export function App(): React.JSX.Element {
     [auditLogs, auditSearch, auditOrgFilter, auditActionFilter, auditClientFilter],
   );
 
+  const totalMrrPkr = marts
+    .filter((m) => m.status !== 'SUSPENDED')
+    .reduce((sum, m) => sum + (PLAN_MONTHLY_PKR[m.plan] ?? 0), 0);
+
   const uniqueAuditOrgs = Array.from(new Set(auditLogs.map((a) => a.orgName).filter(Boolean)));
   const uniqueAuditActions = Array.from(new Set(auditLogs.map((a) => a.action).filter(Boolean)));
 
-  // ─── POSWORKER-STYLE LOGIN SCREEN WITH CASE-INSENSITIVE CAPTCHA ───────────
+  // ─── LOGIN SCREEN WITH CASE-INSENSITIVE CAPTCHA ──────────────────────────
   if (!sessionUser) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-b from-slate-200 via-slate-100 to-slate-200 text-slate-900">
@@ -524,18 +667,22 @@ export function App(): React.JSX.Element {
     );
   }
 
-  // ─── POSWORKER-STYLE ENTERPRISE CONSOLE (CLEAN URLs, NO ROUTE LEAK) ───────
   const cardCls = isLight
     ? 'bg-white border border-slate-200 rounded-xl shadow-xs'
     : 'bg-slate-900 border border-slate-800 rounded-xl';
 
   const MODULES: Array<{ id: ConsoleModule; label: string; icon: React.ReactNode }> = [
-    { id: 'dashboard', label: 'Dashboard', icon: <Activity className="h-4 w-4" /> },
+    { id: 'dashboard', label: 'Executive Dashboard', icon: <Activity className="h-4 w-4" /> },
     { id: 'organizations', label: 'Organizations & Products', icon: <Building2 className="h-4 w-4" /> },
+    { id: 'onboard', label: 'Onboard New Organization', icon: <PlusCircle className="h-4 w-4" /> },
     { id: 'licenses', label: 'License Keys (Issue/Revoke)', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'billing', label: 'Subscriptions & Billing', icon: <CreditCard className="h-4 w-4" /> },
     { id: 'counters', label: 'Counter & Device Limits', icon: <Monitor className="h-4 w-4" /> },
-    { id: 'sessions', label: 'Users & Role Directory', icon: <Users className="h-4 w-4" /> },
+    { id: 'users', label: 'Users & Role Directory', icon: <Users className="h-4 w-4" /> },
+    { id: 'telemetry', label: 'Catalog & Sales Telemetry', icon: <Package className="h-4 w-4" /> },
     { id: 'audit', label: 'Activity Audit Trail', icon: <ShieldCheck className="h-4 w-4" /> },
+    { id: 'promotion', label: 'UAT vs PRD Sync', icon: <ArrowUpRight className="h-4 w-4" /> },
+    { id: 'settings', label: 'System & Security', icon: <Settings className="h-4 w-4" /> },
   ];
 
   return (
@@ -546,8 +693,8 @@ export function App(): React.JSX.Element {
             <Crown className="h-4 w-4" />
           </div>
           <div>
-            <div className="text-sm font-black tracking-tight">ZENTHROPIC MASTER CONSOLE</div>
-            <div className="text-[10px] text-slate-400">Desktop & Web Multi-Tenant Control</div>
+            <div className="text-sm font-black tracking-tight">ZENTHROPIC MASTER CONSOLE v2.0</div>
+            <div className="text-[10px] text-slate-400">Enterprise Multi-Tenant Licensing & Telemetry</div>
           </div>
         </div>
 
@@ -570,8 +717,8 @@ export function App(): React.JSX.Element {
             ))}
           </div>
 
-          <span className="text-slate-300 hidden sm:inline">
-            Welcome, <strong className="text-white">{sessionUser}</strong> | Orgs: <strong>{marts.length}</strong> | Users: <strong>{allStaff.length}</strong>
+          <span className="text-slate-300 hidden md:inline">
+            Welcome, <strong className="text-white">{sessionUser}</strong> | Orgs: <strong>{marts.length}</strong> | Staff: <strong>{allStaff.length}</strong>
           </span>
 
           <button
@@ -606,13 +753,13 @@ export function App(): React.JSX.Element {
       <div className="flex-1 flex flex-col md:flex-row">
         <aside className={`w-full md:w-64 shrink-0 border-r p-3 space-y-1 ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'}`}>
           <div className="px-2 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Authorized Modules
+            Authorized Modules ({MODULES.length})
           </div>
           {MODULES.map((mod) => (
             <button
               key={mod.id}
               onClick={() => setActiveModule(mod.id)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-bold text-left transition ${
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-left transition ${
                 activeModule === mod.id
                   ? 'bg-amber-500 text-slate-950 shadow-xs'
                   : isLight
@@ -660,24 +807,24 @@ export function App(): React.JSX.Element {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className={`${cardCls} p-4 flex items-center justify-between`}>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Registered Organizations</p>
+                <p className="text-xs text-slate-500 font-medium">Organizations ({env.toUpperCase()})</p>
                 <p className="text-2xl font-black mt-1">{marts.length}</p>
               </div>
               <Building2 className="h-7 w-7 text-amber-500" />
             </div>
             <div className={`${cardCls} p-4 flex items-center justify-between`}>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Multi-Counter Orgs</p>
-                <p className="text-2xl font-black mt-1 text-cyan-600">{marts.filter((m) => m.countersCount > 1).length}</p>
+                <p className="text-xs text-slate-500 font-medium">Estimated MRR</p>
+                <p className="text-2xl font-black mt-1 text-emerald-600">Rs. {totalMrrPkr.toLocaleString()}</p>
               </div>
-              <Layers className="h-7 w-7 text-cyan-500" />
+              <CreditCard className="h-7 w-7 text-emerald-500" />
             </div>
             <div className={`${cardCls} p-4 flex items-center justify-between`}>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Total Staff Users</p>
-                <p className="text-2xl font-black mt-1 text-emerald-600">{allStaff.length}</p>
+                <p className="text-xs text-slate-500 font-medium">Staff Users</p>
+                <p className="text-2xl font-black mt-1 text-cyan-600">{allStaff.length}</p>
               </div>
-              <Users className="h-7 w-7 text-emerald-500" />
+              <Users className="h-7 w-7 text-cyan-500" />
             </div>
             <div className={`${cardCls} p-4 flex items-center justify-between`}>
               <div>
@@ -688,8 +835,11 @@ export function App(): React.JSX.Element {
             </div>
           </div>
 
-          {/* MODULE: DASHBOARD / ORGANIZATIONS / LICENSES */}
-          {(activeModule === 'dashboard' || activeModule === 'organizations' || activeModule === 'licenses') && (
+          {/* MODULE: DASHBOARD / ORGANIZATIONS / LICENSES / BILLING */}
+          {(activeModule === 'dashboard' ||
+            activeModule === 'organizations' ||
+            activeModule === 'licenses' ||
+            activeModule === 'billing') && (
             <>
               <div className={`${cardCls} p-3.5 flex flex-wrap gap-2.5 items-center justify-between`}>
                 <div className="relative flex-1 min-w-[200px]">
@@ -756,6 +906,7 @@ export function App(): React.JSX.Element {
                         <th className="py-3 px-4">Package</th>
                         <th className="py-3 px-4">Users & Roles</th>
                         <th className="py-3 px-4">Counters</th>
+                        <th className="py-3 px-4">Monthly Rate</th>
                         <th className="py-3 px-4">Status</th>
                         <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
@@ -763,7 +914,7 @@ export function App(): React.JSX.Element {
                     <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
                       {filteredOrgs.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-10 text-center text-slate-500">
+                          <td colSpan={8} className="py-10 text-center text-slate-500">
                             No matching organizations in {env.toUpperCase()}.
                           </td>
                         </tr>
@@ -798,12 +949,13 @@ export function App(): React.JSX.Element {
                             <td className="py-3 px-4">
                               <div className="font-bold">{m.usersCount} user(s)</div>
                               <div className="text-[10px] text-slate-500">
-                                {m.staff.length > 0
-                                  ? m.staff.map((s) => s.role).join(', ')
-                                  : 'admin'}
+                                {m.staff.length > 0 ? m.staff.map((s) => s.role).join(', ') : 'admin'}
                               </div>
                             </td>
                             <td className="py-3 px-4 font-bold">{m.countersCount} / {m.maxCounters}</td>
+                            <td className="py-3 px-4 font-mono font-bold">
+                              Rs. {(PLAN_MONTHLY_PKR[m.plan] ?? 0).toLocaleString()}
+                            </td>
                             <td className="py-3 px-4 font-bold">
                               <span className={m.status === 'SUSPENDED' ? 'text-rose-600' : 'text-emerald-600'}>
                                 {m.status}
@@ -813,7 +965,7 @@ export function App(): React.JSX.Element {
                               <button
                                 onClick={() => setSelectedMart(m)}
                                 className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md border text-[11px] font-semibold ${isLight ? 'border-slate-300' : 'border-slate-700'}`}
-                                title="Inspect Users, Roles & Activities"
+                                title="Inspect Organization"
                               >
                                 <Eye className="h-3.5 w-3.5" />
                               </button>
@@ -849,41 +1001,105 @@ export function App(): React.JSX.Element {
             </>
           )}
 
-          {/* MODULE: USERS & ROLE DIRECTORY */}
-          {activeModule === 'sessions' && (
-            <div className={`${cardCls} overflow-hidden`}>
-              <div className="p-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">
-                All Organization Users & Assigned Roles ({allStaff.length})
+          {/* MODULE: ONBOARD NEW ORGANIZATION */}
+          {activeModule === 'onboard' && (
+            <form onSubmit={(e) => void handleCreateOrg(e)} className={`${cardCls} p-6 max-w-2xl space-y-4`}>
+              <h2 className="text-base font-black">Onboard New Organization ({env.toUpperCase()})</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">Organization Name *</label>
+                  <input required value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Owner Email *</label>
+                  <input type="email" required value={newOwnerEmail} onChange={(e) => setNewOwnerEmail(e.target.value)} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Phone</label>
+                  <input value={newOwnerPhone} onChange={(e) => setNewOwnerPhone(e.target.value)} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">City</label>
+                  <input value={newCity} onChange={(e) => setNewCity(e.target.value)} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Product</label>
+                  <select value={newProduct} onChange={(e) => setNewProduct(e.target.value)} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
+                    <option value="mart_pos">MartPOS</option>
+                    <option value="school_iq">SchoolIQ</option>
+                    <option value="hr_edge">HREdge</option>
+                    <option value="warehouse_os">WarehouseOS</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Package Plan</label>
+                  <select value={newPlan} onChange={(e) => {
+                    const p = e.target.value;
+                    setNewPlan(p);
+                    setNewCounters(p === 'custom' ? 8 : p === 'six_counters' ? 6 : p === 'three_counters' ? 3 : 1);
+                  }} className={`w-full px-3 py-2 rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
+                    <option value="free_trial">7-Day Trial (1)</option>
+                    <option value="offline_single">Offline Desktop (1)</option>
+                    <option value="single">Single (1)</option>
+                    <option value="three_counters">Growth (3)</option>
+                    <option value="six_counters">SuperMart (6)</option>
+                    <option value="custom">Custom (8+)</option>
+                  </select>
+                </div>
               </div>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className={`border-b ${isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800 bg-slate-950 text-slate-400'} uppercase text-[11px] font-bold`}>
-                    <th className="py-3 px-4">Organization</th>
-                    <th className="py-3 px-4">Full Name</th>
-                    <th className="py-3 px-4">Username</th>
-                    <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
-                  {allStaff.length === 0 ? (
-                    <tr><td colSpan={5} className="py-8 text-center text-slate-500">No staff users synced yet.</td></tr>
-                  ) : (
-                    allStaff.map((st) => {
-                      const org = marts.find((m) => m.orgId === st.org_id);
-                      return (
-                        <tr key={st.id}>
-                          <td className="py-3 px-4 font-bold">{org?.name || st.org_id.slice(0, 10)}</td>
-                          <td className="py-3 px-4">{st.full_name}</td>
-                          <td className="py-3 px-4 font-mono">{st.username}</td>
-                          <td className="py-3 px-4 uppercase font-bold text-amber-600">{st.role}</td>
-                          <td className="py-3 px-4 font-bold text-emerald-600">{st.is_active ? 'ACTIVE' : 'DISABLED'}</td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">
+                Create Organization & Issue Counter
+              </button>
+            </form>
+          )}
+
+          {/* MODULE: USERS & ROLE DIRECTORY */}
+          {activeModule === 'users' && (
+            <div className="space-y-4">
+              <div className={`${cardCls} p-3.5 flex flex-wrap gap-2.5 items-center`}>
+                <select value={staffOrgFilter} onChange={(e) => setStaffOrgFilter(e.target.value)} className={`px-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
+                  <option value="all">All Organizations</option>
+                  {marts.map((m) => <option key={m.orgId} value={m.orgId}>{m.name}</option>)}
+                </select>
+                <select value={staffRoleFilter} onChange={(e) => setStaffRoleFilter(e.target.value)} className={`px-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
+                  <option value="all">All Roles</option>
+                  <option value="admin">Admin</option>
+                  <option value="store_manager">Manager</option>
+                  <option value="cashier">Cashier</option>
+                  <option value="finance">Finance</option>
+                </select>
+              </div>
+              <div className={`${cardCls} overflow-hidden`}>
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className={`border-b ${isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800 bg-slate-950 text-slate-400'} uppercase text-[11px] font-bold`}>
+                      <th className="py-3 px-4">Organization</th>
+                      <th className="py-3 px-4">Full Name</th>
+                      <th className="py-3 px-4">Username</th>
+                      <th className="py-3 px-4">Role</th>
+                      <th className="py-3 px-4">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
+                    {filteredStaff.length === 0 ? (
+                      <tr><td colSpan={5} className="py-8 text-center text-slate-500">No users match filters.</td></tr>
+                    ) : (
+                      filteredStaff.map((st) => {
+                        const org = marts.find((m) => m.orgId === st.org_id);
+                        return (
+                          <tr key={st.id}>
+                            <td className="py-3 px-4 font-bold">{org?.name || st.org_id.slice(0, 10)}</td>
+                            <td className="py-3 px-4">{st.full_name}</td>
+                            <td className="py-3 px-4 font-mono">{st.username}</td>
+                            <td className="py-3 px-4 uppercase font-bold text-amber-600">{st.role}</td>
+                            <td className="py-3 px-4 font-bold text-emerald-600">{st.is_active ? 'ACTIVE' : 'DISABLED'}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
@@ -904,25 +1120,50 @@ export function App(): React.JSX.Element {
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
-                  {allCounters.length === 0 ? (
-                    <tr><td colSpan={5} className="py-8 text-center text-slate-500">No active terminals recorded yet.</td></tr>
-                  ) : (
-                    allCounters.map((c) => (
-                      <tr key={c.id}>
-                        <td className="py-3 px-4 font-mono font-bold">{c.counter_code}</td>
-                        <td className="py-3 px-4">{c.counter_name}</td>
-                        <td className="py-3 px-4 uppercase">{c.counter_type}</td>
-                        <td className="py-3 px-4 text-slate-500">{new Date(c.last_heartbeat).toLocaleString()}</td>
-                        <td className="py-3 px-4 font-bold text-emerald-600">{c.is_active ? 'ONLINE' : 'OFFLINE'}</td>
-                      </tr>
-                    ))
-                  )}
+                  {allCounters.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-3 px-4 font-mono font-bold">{c.counter_code}</td>
+                      <td className="py-3 px-4">{c.counter_name}</td>
+                      <td className="py-3 px-4 uppercase">{c.counter_type}</td>
+                      <td className="py-3 px-4 text-slate-500">{new Date(c.last_heartbeat).toLocaleString()}</td>
+                      <td className="py-3 px-4 font-bold text-emerald-600">{c.is_active ? 'ONLINE' : 'OFFLINE'}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           )}
 
-          {/* MODULE: AUDIT TRAIL WITH FILTERS */}
+          {/* MODULE: CATALOG & SALES TELEMETRY */}
+          {activeModule === 'telemetry' && (
+            <div className={`${cardCls} overflow-hidden`}>
+              <div className="p-4 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">
+                Organization Cloud Catalog & Sales Telemetry
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className={`border-b ${isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800 bg-slate-950 text-slate-400'} uppercase text-[11px] font-bold`}>
+                    <th className="py-3 px-4">Organization</th>
+                    <th className="py-3 px-4">Synced SKUs</th>
+                    <th className="py-3 px-4">Synced Invoices</th>
+                    <th className="py-3 px-4">Cloud Volume</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800'}`}>
+                  {marts.map((m) => (
+                    <tr key={m.orgId}>
+                      <td className="py-3 px-4 font-bold">{m.name}</td>
+                      <td className="py-3 px-4">{m.productsCount}</td>
+                      <td className="py-3 px-4">{m.salesCount}</td>
+                      <td className="py-3 px-4 font-mono font-bold">Rs. {Math.round(m.revenueMinor / 100).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* MODULE: AUDIT TRAIL WITH FILTERS + CSV EXPORT */}
           {activeModule === 'audit' && (
             <div className="space-y-4">
               <div className={`${cardCls} p-3.5 flex flex-wrap gap-2.5 items-center`}>
@@ -936,32 +1177,24 @@ export function App(): React.JSX.Element {
                     className={`w-full pl-9 pr-3 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
                   />
                 </div>
-                <select
-                  value={auditOrgFilter}
-                  onChange={(e) => setAuditOrgFilter(e.target.value)}
-                  className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
-                >
+                <select value={auditOrgFilter} onChange={(e) => setAuditOrgFilter(e.target.value)} className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
                   <option value="all">All Organizations</option>
                   {uniqueAuditOrgs.map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
-                <select
-                  value={auditActionFilter}
-                  onChange={(e) => setAuditActionFilter(e.target.value)}
-                  className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
-                >
+                <select value={auditActionFilter} onChange={(e) => setAuditActionFilter(e.target.value)} className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
                   <option value="all">All Actions</option>
                   {uniqueAuditActions.map((act) => <option key={act} value={act}>{act}</option>)}
                 </select>
-                <select
-                  value={auditClientFilter}
-                  onChange={(e) => setAuditClientFilter(e.target.value)}
-                  className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}
-                >
+                <select value={auditClientFilter} onChange={(e) => setAuditClientFilter(e.target.value)} className={`px-2.5 py-2 text-xs rounded-lg border ${isLight ? 'bg-white border-slate-300' : 'bg-slate-950 border-slate-700'}`}>
                   <option value="all">All Clients</option>
                   <option value="web">Web</option>
                   <option value="desktop">Desktop</option>
                   <option value="master_admin">Master Admin</option>
                 </select>
+                <button onClick={exportAuditCsv} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
+                </button>
               </div>
 
               <div className={`${cardCls} overflow-hidden`}>
@@ -996,10 +1229,43 @@ export function App(): React.JSX.Element {
               </div>
             </div>
           )}
+
+          {/* MODULE: UAT VS PRD PROMOTION */}
+          {activeModule === 'promotion' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={`${cardCls} p-5 space-y-2`}>
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <Database className="h-4 w-4 text-amber-500" />
+                  UAT Environment (`zenthropic-uat`)
+                </div>
+                <p className="text-xs text-slate-500 font-mono">{ENVS.uat.url}</p>
+                <p className="text-xl font-black">{uatOrgCount} Organizations</p>
+              </div>
+              <div className={`${cardCls} p-5 space-y-2`}>
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <Database className="h-4 w-4 text-emerald-500" />
+                  PRD Environment (`zenthropic-prd`)
+                </div>
+                <p className="text-xs text-slate-500 font-mono">{ENVS.prd.url}</p>
+                <p className="text-xl font-black">{prdOrgCount} Organizations</p>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE: SYSTEM & SECURITY */}
+          {activeModule === 'settings' && (
+            <div className={`${cardCls} p-6 space-y-3 text-xs`}>
+              <h2 className="text-sm font-black">System & Security Configuration</h2>
+              <p><strong>Authentication:</strong> Case-insensitive Visual Captcha + Master Passkey</p>
+              <p><strong>Licensing Engine:</strong> HMAC-SHA256 Signed Keys (`ZENT.&lt;payload&gt;.&lt;sig&gt;` — zero JSON files)</p>
+              <p><strong>URL Privacy:</strong> Clean root-only state routing (no internal route exposure)</p>
+              <p><strong>Tenant Isolation:</strong> Strict `org_id` isolation across Web, Desktop & Supabase</p>
+            </div>
+          )}
         </main>
       </div>
 
-      {/* Detailed Organization, Users & Activity Inspector Modal */}
+      {/* Detailed Organization Inspector Modal */}
       {selectedMart && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className={`${cardCls} w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto`}>
@@ -1014,7 +1280,6 @@ export function App(): React.JSX.Element {
                 <X className="h-4 w-4" />
               </button>
             </div>
-
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
               <div><span className="text-slate-500 block">Owner Email</span><strong>{selectedMart.ownerEmail}</strong></div>
               <div><span className="text-slate-500 block">Phone</span><strong>{selectedMart.phone}</strong></div>
@@ -1023,7 +1288,6 @@ export function App(): React.JSX.Element {
               <div><span className="text-slate-500 block">Catalog SKUs</span><strong>{selectedMart.productsCount}</strong></div>
               <div><span className="text-slate-500 block">Total Sales</span><strong>{selectedMart.salesCount}</strong></div>
             </div>
-
             <div>
               <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Organization Users & Roles ({selectedMart.staff.length})</h4>
               <div className="border rounded-lg overflow-hidden border-slate-200 dark:border-slate-800">
@@ -1053,7 +1317,6 @@ export function App(): React.JSX.Element {
                 </table>
               </div>
             </div>
-
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
               <button
                 onClick={() => {
