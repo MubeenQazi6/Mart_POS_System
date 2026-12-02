@@ -193,9 +193,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const sb = getSupabase();
     if (channel === 'email' && sb && isSupabaseConfigured) {
       try {
+        const redirectUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
         const { error } = await sb.auth.signInWithOtp({
           email: cleanTarget,
-          options: { shouldCreateUser: true },
+          options: {
+            shouldCreateUser: true,
+            emailRedirectTo: redirectUrl,
+          },
         });
         if (!error) {
           return { success: true };
@@ -335,10 +339,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             data: { full_name: cleanName, store_name: cleanStore },
           });
         } else {
+          const redirectUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
           const { data: signUpData } = await sb.auth.signUp({
             email: cleanEmail,
             password: input.password,
-            options: { data: { full_name: cleanName, store_name: cleanStore } },
+            options: {
+              data: { full_name: cleanName, store_name: cleanStore },
+              emailRedirectTo: redirectUrl,
+            },
           });
           ownerUid = signUpData.user?.id ?? null;
         }
